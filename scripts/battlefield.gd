@@ -39,7 +39,7 @@ func _process(delta: float) -> void:
 		var phase := _elapsed_time * 0.24
 		var travel_direction := cos(phase)
 		_patrolling_soldier.position = _patrol_origin + Vector3(0.0, 0.0, sin(phase) * 3.0)
-		_patrolling_soldier.rotation.y = 0.0 if travel_direction >= 0.0 else PI
+		_patrolling_soldier.rotation.y = PI if travel_direction >= 0.0 else 0.0
 
 
 ## Creates the sky, ambient lighting, fog, and shadow-casting directional light.
@@ -272,13 +272,13 @@ func _build_soldier_actors() -> void:
 		soldier_group,
 		"TrenchGuard",
 		Vector3(-1.1, PLAYER_SPAWN_POSITION.y, -12.0),
-		"aim_idle"
+		"idle"
 	)
 	_patrolling_soldier = _create_soldier_actor(
 		soldier_group,
 		"TrenchPatrol",
 		_patrol_origin,
-		"aim_walk"
+		"walk"
 	)
 
 
@@ -311,7 +311,7 @@ func _create_soldier_actor(parent: Node3D, actor_name: String, actor_position: V
 		push_error("The soldier actor model does not contain its AnimationPlayer.")
 		return actor
 
-	for locomotion_animation in ["aim_idle", "aim_walk", "aim_run"]:
+	for locomotion_animation in ["idle", "walk", "run"]:
 		if animation_player.has_animation(locomotion_animation):
 			animation_player.get_animation(locomotion_animation).loop_mode = Animation.LOOP_LINEAR
 		else:
@@ -322,7 +322,9 @@ func _create_soldier_actor(parent: Node3D, actor_name: String, actor_position: V
 		return actor
 
 	animation_player.play(animation_name)
-	if animation_name == "aim_walk":
+	if animation_name == "idle":
+		animation_player.seek(0.2, true)
+	if animation_name == "walk":
 		animation_player.speed_scale = 0.72
 	return actor
 

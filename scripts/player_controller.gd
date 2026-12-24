@@ -8,14 +8,34 @@ const GROUND_DECELERATION := 6.5
 const JUMP_VELOCITY := 4.7
 const MOUSE_SENSITIVITY := 0.002
 const JOYPAD_LOOK_SPEED := 2.2
-const CAMERA_HEIGHT := 1.68
-const CROUCH_CAMERA_HEIGHT := 1.08
 const ANIMATION_TRANSITION_TIME := 0.22
 const HIP_FOV := 78.0
 const AIM_FOV := 45.0
 const AIM_TRANSITION_SPEED := 8.0
-const WEAPON_HIP_POSITION := Vector3(0.16, -0.12, -0.90)
-const AIM_WEAPON_POSITION := Vector3(-0.02, -0.09, -0.94)
+const AIM_MOVE_SPEED_MULTIPLIER := 0.62
+const FIRE_INTERVAL := 0.10
+const BURST_SHOT_INTERVAL := 0.10
+const BURST_SHOT_COUNT := 3
+const HIPFIRE_BASE_SPREAD := deg_to_rad(0.55)
+const ADS_BASE_SPREAD := deg_to_rad(0.08)
+const BURST_SPREAD_INCREMENT := deg_to_rad(0.18)
+const AUTOMATIC_SPREAD_INCREMENT := deg_to_rad(0.28)
+const AUTOMATIC_SPREAD_LIMIT := deg_to_rad(4.5)
+const SPREAD_SEQUENCE_RESET_TIME := 0.32
+const SPREAD_RECOVERY_SPEED := deg_to_rad(5.0)
+const RECOIL_PITCH_SINGLE := deg_to_rad(0.08)
+const RECOIL_PITCH_BURST := deg_to_rad(0.11)
+const RECOIL_PITCH_AUTOMATIC := deg_to_rad(0.13)
+const RECOIL_PITCH_LIMIT := deg_to_rad(2.0)
+const RECOIL_RECOVERY_SPEED := deg_to_rad(3.2)
+const CROSSHAIR_BLOOM_SINGLE := 2.5
+const CROSSHAIR_BLOOM_BURST := 3.8
+const CROSSHAIR_BLOOM_AUTOMATIC := 5.0
+const CROSSHAIR_BLOOM_LIMIT := 22.0
+const CROSSHAIR_BLOOM_RECOVERY := 14.0
+const HIP_WEAPON_TORSO_PITCH_LIMIT := deg_to_rad(28.0)
+const WEAPON_HIP_POSITION := Vector3(0.16, -0.40, -0.18)
+const AIM_WEAPON_POSITION := Vector3(-0.02, -0.36, -0.36)
 const PITCH_LIMIT := deg_to_rad(85.0)
 const WEAPON_AK74M := 0
 const WEAPON_AK12 := 1
@@ -24,7 +44,10 @@ const AK12_GRIP_RIGHT_SOURCE := Vector3(-1.0, 0.0, 5.0)
 const AK12_GRIP_LEFT_SOURCE := Vector3(-1.0, 28.0, -5.0)
 const PLAYER_BODY_SCENE_PATH := "res://assets/characters/soldier_bamen.glb"
 const PLAYER_BODY_SCALE := 0.90
-const HEAD_CAMERA_OFFSET := Vector3(0.0, 0.12, -0.22)
+const HEAD_FACE_SURFACE_POINT := Vector3(0.0, 11.555, 13.837)
+const HEAD_FACE_CAMERA_CLEARANCE := 0.025
+
+const ADS_HANDS_SURFACE_NAME := "Soldier_Skin"
 const HEAD_LOOK_BONE_NAMES := [
 	"mixamorig_Spine",
 	"mixamorig_Spine1",
@@ -32,9 +55,9 @@ const HEAD_LOOK_BONE_NAMES := [
 	"mixamorig_Neck",
 	"mixamorig_Head"
 ]
-const HEAD_LOOK_BONE_WEIGHTS := [0.12, 0.18, 0.20, 0.28, 0.22]
-const FINGER_CCD_ITERATIONS := 8
-const THUMB_CCD_ITERATIONS := 12
+const HEAD_LOOK_BONE_WEIGHTS := [0.16, 0.20, 0.24, 0.18, 0.22]
+const FINGER_CCD_ITERATIONS := 30
+const THUMB_CCD_ITERATIONS := 36
 const FINGER_CONTACT_CLEARANCE := 0.003
 const WEAPON_HAND_CONTACT_CLEARANCE := 0.004
 const AK74M_GRIP_RIGHT := Vector3(0.0, -0.085, 0.19)
@@ -78,9 +101,15 @@ enum CharacterCondition {
 
 var _camera: Camera3D
 var _head_camera_attachment: BoneAttachment3D
+var _weapon_attachment: Node3D
+var _ads_hands_mesh: MeshInstance3D
+var _player_shadow_proxy: MeshInstance3D
+var _neutral_arm_poses: Dictionary = {}
+var _weapon_hud: CanvasLayer
+var _weapon_crosshair: Control
+var _fire_mode_label: Label
 var _camera_pitch := 0.0
-var _head_rest_position_player := Vector3.ZERO
-var _head_rest_rotations: Dictionary = {}
+var _head_rest_global_bases: Dictionary = {}
 var _crouch_blend := 0.0
 var _is_crouching := false
 var _is_sprinting := false
@@ -90,8 +119,8 @@ var _discard_next_mouse_motion := true
 var _body_skeleton: Skeleton3D
 var _body_animation_player: AnimationPlayer
 var _body_mesh: MeshInstance3D
+var _player_body: Node3D
 var _head_bone_index := -1
-var _head_rest_local_basis := Basis.IDENTITY
 var _head_reference_ready := false
 var _weapon_models: Array[Node3D] = []
 var _weapon_base_scales: Array[float] = []
@@ -105,6 +134,26 @@ var _finger_contact_targets: Dictionary = {}
 var _active_weapon_index := -1
 var _aim_requested := false
 var _aim_blend := 0.0
+enum FireMode {
+	SINGLE,
+	BURST,
+	AUTOMATIC
+}
+var _fire_mode := FireMode.AUTOMATIC
+var _fire_held := false
+var _fire_cooldown := 0.0
+var _burst_shots_remaining := 0
+var _burst_shot_timer := 0.0
+var _burst_shot_index := 0
+var _shots_in_sequence := 0
+var _shot_sequence_reset_timer := 0.0
+var _recoil_pitch := 0.0
+var _crosshair_bloom := 0.0
+var _fire_mode_label_timer := 0.0
+var _shot_rng := RandomNumberGenerator.new()
+var _last_shot_spread := 0.0
+var _last_shot_direction := Vector3.ZERO
+var _shot_directions: Array[Vector3] = []
 var _jump_requested := false
 var _is_jumping := false
 var _has_left_ground := false
@@ -135,11 +184,13 @@ func _ready() -> void:
 	_build_player_model()
 	_build_first_person_body()
 	_build_status_hud()
+	_build_weapon_hud()
+	_shot_rng.randomize()
 	_build_pause_dialog()
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 
-## Creates the survival meters and the circular soldier condition emblem in the screen corners.
+## Creates the survival meters and the live side-view 3D player preview in the screen corners.
 func _build_status_hud() -> void:
 	_status_hud = CanvasLayer.new()
 	_status_hud.name = "StatusHUD"
@@ -205,8 +256,49 @@ func _build_status_hud() -> void:
 	_status_emblem.offset_bottom = 166.0
 	_status_emblem.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_status_hud.add_child(_status_emblem)
+	_status_emblem.call("set_source_skeleton", _body_skeleton)
+	_status_emblem.call("set_weapon_sources", _player_body, _weapon_models)
 	_status_emblem.call("set_condition", _character_condition)
 	_refresh_survival_status()
+
+
+## Creates the ADS crosshair and the temporary fire-mode indicator.
+func _build_weapon_hud() -> void:
+	_weapon_hud = CanvasLayer.new()
+	_weapon_hud.name = "WeaponHUD"
+	_weapon_hud.layer = 30
+	add_child(_weapon_hud)
+
+	var crosshair_script := load("res://scripts/weapon_crosshair.gd") as Script
+	if crosshair_script == null:
+		push_error("Unable to load the weapon crosshair controller.")
+		return
+
+	_weapon_crosshair = crosshair_script.new() as Control
+	_weapon_crosshair.name = "WeaponCrosshair"
+	_weapon_crosshair.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_weapon_crosshair.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_weapon_crosshair.visible = false
+	_weapon_hud.add_child(_weapon_crosshair)
+	if _active_weapon_index >= 0:
+		_weapon_crosshair.call("set_weapon_profile", _active_weapon_index)
+
+	_fire_mode_label = Label.new()
+	_fire_mode_label.name = "FireModeIndicator"
+	_fire_mode_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
+	_fire_mode_label.offset_left = -140.0
+	_fire_mode_label.offset_top = -116.0
+	_fire_mode_label.offset_right = 140.0
+	_fire_mode_label.offset_bottom = -88.0
+	_fire_mode_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_fire_mode_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_fire_mode_label.add_theme_font_size_override("font_size", 15)
+	_fire_mode_label.add_theme_color_override("font_color", Color(0.91, 0.93, 0.85, 1.0))
+	_fire_mode_label.add_theme_color_override("font_outline_color", Color(0.025, 0.03, 0.025, 0.95))
+	_fire_mode_label.add_theme_constant_override("outline_size", 3)
+	_fire_mode_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_fire_mode_label.visible = false
+	_weapon_hud.add_child(_fire_mode_label)
 
 
 ## Creates one localized survival meter with its current numeric value.
@@ -308,7 +400,7 @@ func _build_collision() -> void:
 	add_child(_collision_shape)
 
 
-## Loads the rigged soldier body and configures its first-person animation state.
+## Loads the rigged soldier body, validates its animation rig, and stores neutral global orientations for head stabilization.
 func _build_player_model() -> void:
 	var body_scene := load(PLAYER_BODY_SCENE_PATH) as PackedScene
 	if body_scene == null:
@@ -321,6 +413,7 @@ func _build_player_model() -> void:
 		return
 
 	player_body.name = "PlayerBody"
+	_player_body = player_body
 	player_body.process_mode = Node.PROCESS_MODE_PAUSABLE
 	player_body.rotation.y = PI
 	player_body.scale = Vector3.ONE * PLAYER_BODY_SCALE
@@ -343,6 +436,7 @@ func _build_player_model() -> void:
 		return
 
 	_body_mesh.layers = 2
+	_build_aim_hands_mesh()
 	_head_bone_index = _body_skeleton.find_bone("mixamorig_Head")
 	if _head_bone_index < 0:
 		push_error("The player body skeleton is missing its head bone.")
@@ -355,12 +449,12 @@ func _build_player_model() -> void:
 				return
 
 	for animation_name in [
-		"aim_idle",
-		"aim_walk",
-		"aim_run",
-		"aim_crouch_idle",
-		"aim_crouch_walk",
-		"aim_sprint",
+		"idle",
+		"walk",
+		"run",
+		"crouch_idle",
+		"crouch_walk",
+		"sprint",
 		"jump"
 	]:
 		if _body_animation_player.has_animation(animation_name):
@@ -374,25 +468,132 @@ func _build_player_model() -> void:
 		else:
 			push_error("The player body animation is missing: %s" % animation_name)
 
+	_stabilize_player_arm_animations()
 	_body_animation_player.animation_finished.connect(_on_body_animation_finished)
-	_body_animation_player.play("aim_idle")
-	_body_animation_player.advance(0.0)
+	_body_animation_player.play("idle")
+	_body_animation_player.seek(0.2, true)
 	_body_skeleton.force_update_all_bone_transforms()
-	var player_basis := global_transform.basis.orthonormalized()
-	var head_world_transform := _body_skeleton.global_transform * _body_skeleton.get_bone_global_pose(_head_bone_index)
-	var head_world_basis := head_world_transform.basis.orthonormalized()
-	_head_rest_local_basis = player_basis.inverse() * head_world_basis
-	_head_rest_position_player = player_basis.inverse() * (head_world_transform.origin - global_position)
 
-	_head_rest_rotations.clear()
+	_head_rest_global_bases.clear()
 	for bone_name in HEAD_LOOK_BONE_NAMES:
 		var bone_index := _body_skeleton.find_bone(bone_name)
 		if bone_index >= 0:
-			_head_rest_rotations[bone_name] = _body_skeleton.get_bone_pose_rotation(bone_index)
+			_head_rest_global_bases[bone_name] = _body_skeleton.get_bone_global_rest(bone_index).basis.orthonormalized()
 	_head_reference_ready = true
 
 
-## Stabilizes the spine and head against locomotion animation, then applies the requested camera pitch.
+## Builds a separate skinned hand mesh from the imported Soldier_Skin surface for first-person aiming.
+func _build_aim_hands_mesh() -> void:
+	if _body_mesh == null or _body_mesh.mesh == null:
+		push_error("The player body mesh is unavailable for the first-person hands.")
+		return
+
+	var hands_surface_index := -1
+	for surface_index in range(_body_mesh.mesh.get_surface_count()):
+		if _body_mesh.mesh.surface_get_name(surface_index) == ADS_HANDS_SURFACE_NAME:
+			hands_surface_index = surface_index
+			break
+
+	if hands_surface_index < 0:
+		push_error("The player body mesh does not contain its required hands surface: %s" % ADS_HANDS_SURFACE_NAME)
+		return
+
+	var hands_mesh := ArrayMesh.new()
+	hands_mesh.add_surface_from_arrays(
+		_body_mesh.mesh.surface_get_primitive_type(hands_surface_index),
+		_body_mesh.mesh.surface_get_arrays(hands_surface_index)
+	)
+	hands_mesh.surface_set_name(0, ADS_HANDS_SURFACE_NAME)
+	hands_mesh.surface_set_material(0, _body_mesh.mesh.surface_get_material(hands_surface_index))
+
+	_ads_hands_mesh = MeshInstance3D.new()
+	_ads_hands_mesh.name = "FirstPersonHands"
+	_ads_hands_mesh.mesh = hands_mesh
+	_ads_hands_mesh.skin = _body_mesh.skin
+	_ads_hands_mesh.skeleton = _body_mesh.skeleton
+	_ads_hands_mesh.transform = _body_mesh.transform
+	_ads_hands_mesh.layers = 1
+	_ads_hands_mesh.visible = false
+	_body_skeleton.add_child(_ads_hands_mesh)
+	_build_player_shadow_proxy()
+
+
+## Selects the player render layers used by the camera and the first-person hands mesh.
+func _update_aim_visibility() -> void:
+	if _camera == null:
+		return
+
+	_camera.cull_mask = 1 if _aim_requested else 3
+	if _ads_hands_mesh != null:
+		_ads_hands_mesh.visible = _aim_requested
+	if _weapon_crosshair != null:
+		_weapon_crosshair.visible = _aim_requested
+
+
+## Adds a shadow-only copy of the complete skinned body to the first-person camera layer.
+func _build_player_shadow_proxy() -> void:
+	if _body_mesh == null or _body_mesh.mesh == null or _body_skeleton == null:
+		push_error("The player body mesh is unavailable for the ADS shadow proxy.")
+		return
+
+	_player_shadow_proxy = MeshInstance3D.new()
+	_player_shadow_proxy.name = "PlayerShadowProxy"
+	_player_shadow_proxy.mesh = _body_mesh.mesh
+	_player_shadow_proxy.skin = _body_mesh.skin
+	_player_shadow_proxy.skeleton = _body_mesh.skeleton
+	_player_shadow_proxy.transform = _body_mesh.transform
+	_player_shadow_proxy.layers = 1
+	_player_shadow_proxy.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+	_player_shadow_proxy.material_override = _body_mesh.material_override
+	_body_skeleton.add_child(_player_shadow_proxy)
+
+
+## Captures the relaxed weapon-hand pose and removes locomotion tracks that move the weapon-holding arms.
+func _stabilize_player_arm_animations() -> void:
+	_neutral_arm_poses.clear()
+	_body_animation_player.play("idle")
+	_body_animation_player.seek(0.2, true)
+	_body_skeleton.force_update_all_bone_transforms()
+
+	var arm_bone_names: Array[String] = []
+	arm_bone_names.append_array(RIGHT_ARM_CHAIN)
+	arm_bone_names.append_array(LEFT_ARM_CHAIN)
+	for finger_chain in RIGHT_FINGER_CHAINS + LEFT_FINGER_CHAINS:
+		arm_bone_names.append_array(finger_chain)
+
+	for bone_name in arm_bone_names:
+		var bone_index := _body_skeleton.find_bone(bone_name)
+		if bone_index >= 0:
+			_neutral_arm_poses[bone_name] = _body_skeleton.get_bone_pose(bone_index)
+
+	for animation_name in [
+		"idle",
+		"walk",
+		"run",
+		"sprint",
+		"crouch_idle",
+		"crouch_walk",
+		"jump",
+		"jump_start",
+		"jump_land"
+	]:
+		if not _body_animation_player.has_animation(animation_name):
+			continue
+		var animation := _body_animation_player.get_animation(animation_name)
+		for track_index in range(animation.get_track_count()):
+			var track_path := str(animation.track_get_path(track_index))
+			for bone_name in arm_bone_names:
+				if track_path.ends_with(":" + bone_name):
+					animation.track_set_enabled(track_index, false)
+					break
+
+	for bone_name in _neutral_arm_poses:
+		var bone_index := _body_skeleton.find_bone(bone_name)
+		_body_skeleton.set_bone_pose(bone_index, _neutral_arm_poses[bone_name])
+	_body_skeleton.force_update_all_bone_transforms()
+
+
+## Distributes camera pitch across the spine, neck, and head while stabilizing the head against locomotion animation.
 func _update_look_skeleton() -> void:
 	if _body_skeleton == null or not _head_reference_ready:
 		return
@@ -401,6 +602,17 @@ func _update_look_skeleton() -> void:
 		_body_animation_player.advance(0.0)
 	_body_skeleton.force_update_all_bone_transforms()
 
+	var player_basis := global_transform.basis.orthonormalized()
+	var skeleton_basis := _body_skeleton.global_transform.basis.orthonormalized()
+	var pitch_axis_skeleton := (skeleton_basis.inverse() * player_basis.x).normalized()
+	var animated_torso_bases: Dictionary = {}
+	for bone_index in range(3):
+		var bone_name: String = HEAD_LOOK_BONE_NAMES[bone_index]
+		var skeleton_bone_index := _body_skeleton.find_bone(bone_name)
+		if skeleton_bone_index >= 0:
+			animated_torso_bases[bone_name] = _body_skeleton.get_bone_global_pose(skeleton_bone_index).basis.orthonormalized()
+
+	var cumulative_pitch_weight := 0.0
 	for bone_index in range(HEAD_LOOK_BONE_NAMES.size()):
 		var bone_name: String = HEAD_LOOK_BONE_NAMES[bone_index]
 		var skeleton_bone_index := _body_skeleton.find_bone(bone_name)
@@ -408,40 +620,64 @@ func _update_look_skeleton() -> void:
 			push_error("The player body skeleton is missing look bone: %s" % bone_name)
 			continue
 
-		if not _head_rest_rotations.has(bone_name):
+		if not _head_rest_global_bases.has(bone_name):
 			push_error("The player head stabilization pose is missing bone: %s" % bone_name)
 			continue
 
-		var base_rotation: Quaternion = _head_rest_rotations[bone_name]
-		var pitch_weight: float = HEAD_LOOK_BONE_WEIGHTS[bone_index]
-		var look_rotation := Quaternion(Vector3.RIGHT, -_camera_pitch * pitch_weight)
-		_body_skeleton.set_bone_pose_rotation(skeleton_bone_index, base_rotation * look_rotation)
+		var base_global_basis: Basis = animated_torso_bases[bone_name] if bone_index < 3 else _head_rest_global_bases[bone_name]
+		cumulative_pitch_weight += HEAD_LOOK_BONE_WEIGHTS[bone_index]
+		var look_rotation := Basis(pitch_axis_skeleton, (_camera_pitch + _recoil_pitch) * cumulative_pitch_weight)
+		var bone_pose := _body_skeleton.get_bone_global_pose(skeleton_bone_index)
+		bone_pose.basis = (look_rotation * base_global_basis).orthonormalized()
+		_body_skeleton.set_bone_global_pose(skeleton_bone_index, bone_pose)
+		_body_skeleton.force_update_all_bone_transforms()
 
 	_body_skeleton.force_update_all_bone_transforms()
 
 
-## Keeps the camera attached to the animated head bone while stabilizing its position against locomotion bob.
+## Anchors the camera to the animated facial surface and blends the weapon between torso carry and camera-aligned ADS poses.
 func _update_first_person_camera_pose() -> void:
-	if _camera == null or _head_camera_attachment == null or not _head_reference_ready:
+	if _camera == null or _head_camera_attachment == null or _weapon_attachment == null or not _head_reference_ready:
 		return
 
 	var player_basis := global_transform.basis.orthonormalized()
-	var crouch_offset := Vector3(0.0, CROUCH_CAMERA_HEIGHT - CAMERA_HEIGHT, 0.0) * _crouch_blend
-	var head_offset_basis := (
-		_head_camera_attachment.global_transform.basis.orthonormalized()
-		* _head_rest_local_basis.inverse()
-	)
-	var head_camera_offset := head_offset_basis * HEAD_CAMERA_OFFSET
-	var camera_position := (
-		global_position
-		+ player_basis * (_head_rest_position_player + crouch_offset)
-		+ head_camera_offset
-	)
-	var camera_basis := player_basis * Basis(Vector3.RIGHT, _camera_pitch)
+	var head_pose := _body_skeleton.get_bone_global_pose(_head_bone_index)
+	var head_transform := _body_skeleton.global_transform * head_pose
+	var head_basis := head_transform.basis.orthonormalized()
+	var face_surface_position := head_transform * HEAD_FACE_SURFACE_POINT
+	var camera_position := face_surface_position + head_basis.z * HEAD_FACE_CAMERA_CLEARANCE
+	var camera_basis := player_basis * Basis(Vector3.RIGHT, _camera_pitch + _recoil_pitch)
 	_camera.global_transform = Transform3D(camera_basis.orthonormalized(), camera_position)
 
+	var neutral_head_basis: Basis = _head_rest_global_bases["mixamorig_Head"]
+	var neutral_head_transform := Transform3D(
+		neutral_head_basis.scaled(head_pose.basis.get_scale()),
+		head_pose.origin
+	)
+	var weapon_face_surface_position := _body_skeleton.global_transform * (neutral_head_transform * HEAD_FACE_SURFACE_POINT)
+	var weapon_face_forward := (_body_skeleton.global_transform.basis * neutral_head_basis.z).normalized()
+	var hip_weapon_position := weapon_face_surface_position + weapon_face_forward * HEAD_FACE_CAMERA_CLEARANCE
 
-## Creates the first-person camera on the real head bone and attaches the weapon and arm view models.
+	var spine_index := _body_skeleton.find_bone("mixamorig_Spine2")
+	var spine_pose := _body_skeleton.get_bone_global_pose(spine_index)
+	var neutral_spine_basis: Basis = _head_rest_global_bases["mixamorig_Spine2"]
+	var torso_rotation := spine_pose.basis.orthonormalized() * neutral_spine_basis.inverse()
+	var camera_torso_pitch := (_camera_pitch + _recoil_pitch) * (
+		HEAD_LOOK_BONE_WEIGHTS[0] + HEAD_LOOK_BONE_WEIGHTS[1] + HEAD_LOOK_BONE_WEIGHTS[2]
+	)
+	var animated_torso_pitch := torso_rotation.get_euler().x - camera_torso_pitch
+	var torso_pitch := clampf(
+		animated_torso_pitch,
+		-HIP_WEAPON_TORSO_PITCH_LIMIT,
+		HIP_WEAPON_TORSO_PITCH_LIMIT
+	) + camera_torso_pitch
+	var hip_weapon_basis := (player_basis * Basis(Vector3.RIGHT, torso_pitch)).orthonormalized()
+	var weapon_position := hip_weapon_position
+	var weapon_basis := hip_weapon_basis.slerp(_camera.global_transform.basis.orthonormalized(), _aim_blend).orthonormalized()
+	_weapon_attachment.global_transform = Transform3D(weapon_basis, weapon_position)
+
+
+## Creates the face-anchored camera, the independently oriented weapon attachment, and the rifle view models.
 func _build_first_person_body() -> void:
 	_head_camera_attachment = BoneAttachment3D.new()
 	_head_camera_attachment.name = "FirstPersonHeadAttachment"
@@ -456,8 +692,14 @@ func _build_first_person_body() -> void:
 	_camera.cull_mask = 3
 	_camera.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_ON
 	_head_camera_attachment.add_child(_camera)
-	_update_first_person_camera_pose()
 
+	_weapon_attachment = Node3D.new()
+	_weapon_attachment.name = "WeaponPoseAttachment"
+	add_child(_weapon_attachment)
+
+	_update_look_skeleton()
+	_update_first_person_camera_pose()
+	_update_aim_visibility()
 	_build_arms_and_rifle()
 
 
@@ -480,7 +722,7 @@ func _build_arms_and_rifle() -> void:
 	ak74_root.position = WEAPON_HIP_POSITION
 	ak74_root.rotation = Vector3(0.02, 0.05, 0.0)
 	ak74_root.scale = Vector3.ONE
-	_camera.add_child(ak74_root)
+	_weapon_attachment.add_child(ak74_root)
 	_apply_weapon_material(ak74_root, ak74_material)
 	_weapon_models.append(ak74_root)
 	_weapon_base_scales.append(ak74_root.scale.x)
@@ -515,7 +757,7 @@ func _build_arms_and_rifle() -> void:
 		else:
 			ak12_body_mesh.material_override = ak12_body_material
 			ak12_detail_mesh.material_override = ak12_detail_material
-			_camera.add_child(ak12_root)
+			_weapon_attachment.add_child(ak12_root)
 			_weapon_models.append(ak12_root)
 			_weapon_base_scales.append(ak12_root.scale.x)
 			_weapon_base_rotations.append(Quaternion(ak12_root.transform.basis.orthonormalized()))
@@ -547,15 +789,154 @@ func _process(delta: float) -> void:
 		rotate_y(-joypad_look.x * JOYPAD_LOOK_SPEED * delta)
 		_camera_pitch = clampf(_camera_pitch - joypad_look.y * JOYPAD_LOOK_SPEED * delta, -PITCH_LIMIT, PITCH_LIMIT)
 
+	_fire_cooldown = maxf(_fire_cooldown - delta, 0.0)
+	_update_weapon_firing(delta)
+	_recoil_pitch = move_toward(_recoil_pitch, 0.0, RECOIL_RECOVERY_SPEED * delta)
+	_crosshair_bloom = move_toward(_crosshair_bloom, 0.0, CROSSHAIR_BLOOM_RECOVERY * delta)
+	if _shot_sequence_reset_timer > 0.0:
+		_shot_sequence_reset_timer = maxf(_shot_sequence_reset_timer - delta, 0.0)
+		if _shot_sequence_reset_timer <= 0.0:
+			_shots_in_sequence = 0
+
+	if _fire_mode_label_timer > 0.0:
+		_fire_mode_label_timer = maxf(_fire_mode_label_timer - delta, 0.0)
+		_fire_mode_label.modulate.a = clampf(_fire_mode_label_timer / 0.35, 0.0, 1.0)
+		if _fire_mode_label_timer <= 0.0:
+			_fire_mode_label.visible = false
+
 	var aim_target := 1.0 if _aim_requested else 0.0
 	_aim_blend = move_toward(_aim_blend, aim_target, delta * AIM_TRANSITION_SPEED)
+	_update_aim_visibility()
 	_update_look_skeleton()
 	_update_first_person_camera_pose()
 	_camera.fov = lerpf(HIP_FOV, AIM_FOV, _aim_blend)
+	if _weapon_crosshair != null:
+		_weapon_crosshair.modulate.a = _aim_blend
+		_weapon_crosshair.call("set_spread", _crosshair_bloom)
 	_update_weapon_pose()
+	if _status_emblem != null:
+		_status_emblem.call("sync_pose")
+
+## Advances the selected fire mode and emits every scheduled automatic or burst shot.
+func _update_weapon_firing(delta: float) -> void:
+	if _burst_shots_remaining > 0:
+		_burst_shot_timer -= delta
+		if _burst_shot_timer <= 0.0:
+			_burst_shot_index += 1
+			_fire_weapon_round(_burst_shot_index)
+			_burst_shots_remaining -= 1
+			_burst_shot_timer = BURST_SHOT_INTERVAL
+	elif _fire_mode == FireMode.AUTOMATIC and _fire_held and _fire_cooldown <= 0.0:
+		_fire_weapon_round()
 
 
-## Fits the active rifle to the animated soldier palms and solves the shoulder, elbow, wrist, and finger contacts.
+## Starts one trigger action according to the selected single, three-round burst, or automatic mode.
+func _start_weapon_fire() -> void:
+	if _active_weapon_index < 0:
+		return
+
+	match _fire_mode:
+		FireMode.SINGLE:
+			if _fire_cooldown <= 0.0:
+				_fire_weapon_round()
+		FireMode.BURST:
+			if _burst_shots_remaining <= 0 and _fire_cooldown <= 0.0:
+				_burst_shots_remaining = BURST_SHOT_COUNT - 1
+				_burst_shot_index = 0
+				_fire_weapon_round(0)
+				_burst_shot_timer = BURST_SHOT_INTERVAL
+		FireMode.AUTOMATIC:
+			_fire_held = true
+			if _fire_cooldown <= 0.0:
+				_fire_weapon_round()
+
+
+## Computes a mode-dependent spread cone, traces the shot, and adds camera recoil and reticle bloom.
+func _fire_weapon_round(burst_index: int = 0) -> void:
+	if _camera == null or _active_weapon_index < 0:
+		return
+
+	var shot_spread := lerpf(HIPFIRE_BASE_SPREAD, ADS_BASE_SPREAD, _aim_blend)
+	match _fire_mode:
+		FireMode.SINGLE:
+			_shots_in_sequence = 1
+		FireMode.BURST:
+			_shots_in_sequence = burst_index + 1
+			shot_spread += float(burst_index) * BURST_SPREAD_INCREMENT
+		FireMode.AUTOMATIC:
+			if _shot_sequence_reset_timer <= 0.0:
+				_shots_in_sequence = 0
+			_shots_in_sequence += 1
+			shot_spread += float(_shots_in_sequence - 1) * AUTOMATIC_SPREAD_INCREMENT
+			shot_spread = minf(shot_spread, AUTOMATIC_SPREAD_LIMIT)
+
+	_last_shot_spread = shot_spread
+	var camera_basis := _camera.global_transform.basis.orthonormalized()
+	var forward := -camera_basis.z
+	var right := camera_basis.x
+	var up := camera_basis.y
+	var radial_distance := sqrt(_shot_rng.randf()) * tan(shot_spread)
+	var radial_angle := _shot_rng.randf_range(0.0, TAU)
+	_last_shot_direction = (
+		forward +
+		right * radial_distance * cos(radial_angle) +
+		up * radial_distance * sin(radial_angle)
+	).normalized()
+	_shot_directions.append(_last_shot_direction)
+	if _shot_directions.size() > 48:
+		_shot_directions.pop_front()
+
+	var ray_start := _camera.global_position
+	var ray_end := ray_start + _last_shot_direction * 250.0
+	var query := PhysicsRayQueryParameters3D.create(ray_start, ray_end)
+	query.exclude = [get_rid()]
+	get_world_3d().direct_space_state.intersect_ray(query)
+
+	var recoil_amount := RECOIL_PITCH_SINGLE
+	var bloom_amount := CROSSHAIR_BLOOM_SINGLE
+	if _fire_mode == FireMode.BURST:
+		recoil_amount = RECOIL_PITCH_BURST
+		bloom_amount = CROSSHAIR_BLOOM_BURST
+	elif _fire_mode == FireMode.AUTOMATIC:
+		recoil_amount = RECOIL_PITCH_AUTOMATIC
+		bloom_amount = CROSSHAIR_BLOOM_AUTOMATIC
+	_recoil_pitch = minf(_recoil_pitch + recoil_amount, RECOIL_PITCH_LIMIT)
+	_crosshair_bloom = minf(_crosshair_bloom + bloom_amount, CROSSHAIR_BLOOM_LIMIT)
+	_fire_cooldown = FIRE_INTERVAL
+	_shot_sequence_reset_timer = SPREAD_SEQUENCE_RESET_TIME
+
+
+## Cycles single fire, three-round burst, and automatic fire and displays the selected mode.
+func _cycle_fire_mode() -> void:
+	_fire_mode = wrapi(_fire_mode + 1, FireMode.SINGLE, FireMode.AUTOMATIC + 1)
+	_fire_held = false
+	_burst_shots_remaining = 0
+	_burst_shot_timer = 0.0
+	_shots_in_sequence = 0
+	_show_fire_mode()
+
+
+## Displays the currently selected fire mode in the active interface language.
+func _show_fire_mode() -> void:
+	if _fire_mode_label == null:
+		return
+
+	var locale := GameSettings.get_locale()
+	var mode_text := ""
+	match _fire_mode:
+		FireMode.SINGLE:
+			mode_text = "ОДИНОЧНЫЙ" if locale != "en" else "SINGLE"
+		FireMode.BURST:
+			mode_text = "ОЧЕРЕДЬ ×3" if locale != "en" else "BURST ×3"
+		FireMode.AUTOMATIC:
+			mode_text = "АВТОМАТ" if locale != "en" else "AUTOMATIC"
+	_fire_mode_label.text = ("РЕЖИМ: " if locale != "en" else "FIRE MODE: ") + mode_text
+	_fire_mode_label.visible = true
+	_fire_mode_label.modulate.a = 1.0
+	_fire_mode_label_timer = 1.7
+
+
+## Positions the active rifle at the torso carry anchor and solves both arm and fingertip contacts against its grips.
 func _update_weapon_pose() -> void:
 	if _active_weapon_index < 0:
 		return
@@ -565,23 +946,21 @@ func _update_weapon_pose() -> void:
 	_update_finger_contact_pose()
 
 
-## Places each rifle's rear grip at the right palm and solves the left arm toward its forward support grip.
+## Places each rifle in front of the torso and solves both anatomical arm chains toward its grip points.
 func _fit_weapon_to_character_hands(weapon_index: int) -> void:
-	if _body_skeleton == null or _camera == null:
+	if _body_skeleton == null or _camera == null or _weapon_attachment == null:
 		return
 
-	var skeleton_to_camera := _camera.global_transform.affine_inverse() * _body_skeleton.global_transform
-	var right_palm_camera: Vector3 = skeleton_to_camera * _get_hand_palm_center("Right")
-	var right_grip_local := _weapon_grip_right_local[weapon_index]
+	var skeleton_to_weapon := _weapon_attachment.global_transform.affine_inverse() * _body_skeleton.global_transform
 	var base_scale := _weapon_base_scales[weapon_index]
 	var weapon_basis := Basis(_weapon_base_rotations[weapon_index]).scaled(Vector3.ONE * base_scale)
-	var weapon_origin := right_palm_camera - weapon_basis * right_grip_local
+	var weapon_position := WEAPON_HIP_POSITION.lerp(AIM_WEAPON_POSITION, _aim_blend)
 	var weapon := _weapon_models[weapon_index]
-	weapon.transform = Transform3D(weapon_basis, weapon_origin)
+	weapon.transform = Transform3D(weapon_basis, weapon_position)
 
-	_weapon_grip_right[weapon_index] = weapon.transform * right_grip_local
+	_weapon_grip_right[weapon_index] = weapon.transform * _weapon_grip_right_local[weapon_index]
 	_weapon_grip_left[weapon_index] = weapon.transform * _weapon_grip_left_local[weapon_index]
-	_solve_character_arm_ik(weapon_index, skeleton_to_camera)
+	_solve_character_arm_ik(weapon_index, skeleton_to_weapon)
 
 
 ## Returns the average position of the five proximal finger bones in the soldier skeleton space.
@@ -600,14 +979,50 @@ func _get_hand_palm_center(side: String) -> Vector3:
 
 
 ## Rotates the soldier shoulder, upper arm, and forearm chains until both palms reach the weapon grips.
-func _solve_character_arm_ik(weapon_index: int, skeleton_to_camera: Transform3D) -> void:
-	var camera_to_skeleton := skeleton_to_camera.affine_inverse()
-	var right_target: Vector3 = camera_to_skeleton * _weapon_grip_right[weapon_index]
-	var left_target: Vector3 = camera_to_skeleton * _weapon_grip_left[weapon_index]
+func _solve_character_arm_ik(weapon_index: int, skeleton_to_weapon: Transform3D) -> void:
+	var weapon_to_skeleton := skeleton_to_weapon.affine_inverse()
+	var right_target: Vector3 = weapon_to_skeleton * _weapon_grip_right[weapon_index]
+	var left_target: Vector3 = weapon_to_skeleton * _weapon_grip_left[weapon_index]
 
-	for iteration in range(2):
-		_solve_arm_to_palm("Right", right_target, RIGHT_ARM_CHAIN)
-		_solve_arm_to_palm("Left", left_target, LEFT_ARM_CHAIN)
+	_solve_arm_to_palm("Right", right_target, RIGHT_ARM_CHAIN)
+	_solve_arm_to_palm("Left", left_target, LEFT_ARM_CHAIN)
+
+
+## Rotates each upper arm around its shoulder-to-wrist axis so the elbow bends outward without moving the wrist position.
+func _orient_arm_elbow(side: String) -> void:
+	var upper_arm_index := _body_skeleton.find_bone("mixamorig_%sArm" % side)
+	var elbow_index := _body_skeleton.find_bone("mixamorig_%sForeArm" % side)
+	var hand_index := _body_skeleton.find_bone("mixamorig_%sHand" % side)
+	if upper_arm_index < 0 or elbow_index < 0 or hand_index < 0:
+		push_error("The %s arm is missing a joint required for elbow orientation." % side)
+		return
+
+	var upper_pose := _body_skeleton.get_bone_global_pose(upper_arm_index)
+	var elbow_pose := _body_skeleton.get_bone_global_pose(elbow_index)
+	var hand_pose := _body_skeleton.get_bone_global_pose(hand_index)
+	var arm_axis := (hand_pose.origin - upper_pose.origin).normalized()
+	if arm_axis.length_squared() <= 0.0001:
+		push_error("The %s arm has no shoulder-to-wrist direction for elbow orientation." % side)
+		return
+
+	var current_elbow := elbow_pose.origin - upper_pose.origin
+	var current_pole := current_elbow - arm_axis * current_elbow.dot(arm_axis)
+	var side_sign := -1.0 if side == "Left" else 1.0
+	var desired_outward := _body_skeleton.global_transform.basis.orthonormalized().inverse() * (global_transform.basis.x * side_sign)
+	var target_pole := desired_outward - arm_axis * desired_outward.dot(arm_axis)
+	if current_pole.length_squared() <= 0.0001 or target_pole.length_squared() <= 0.0001:
+		push_error("The %s arm does not have a stable anatomical elbow pole direction." % side)
+		return
+
+	current_pole = current_pole.normalized()
+	target_pole = target_pole.normalized()
+	var pole_angle := atan2(arm_axis.dot(current_pole.cross(target_pole)), current_pole.dot(target_pole))
+	if absf(pole_angle) <= 0.0001:
+		return
+
+	upper_pose.basis = (Basis(Quaternion(arm_axis, pole_angle)) * upper_pose.basis).orthonormalized()
+	_body_skeleton.set_bone_global_pose(upper_arm_index, upper_pose)
+	_body_skeleton.force_update_all_bone_transforms()
 
 
 ## Solves one anatomical arm chain while accounting for the wrist-to-palm offset in its current animation.
@@ -623,7 +1038,8 @@ func _solve_arm_to_palm(side: String, target_palm: Vector3, arm_chain: Array) ->
 		var hand_pose := _body_skeleton.get_bone_global_pose(hand_index)
 		var palm_offset := _get_hand_palm_center(side) - hand_pose.origin
 		var wrist_target := target_palm - palm_offset
-		_solve_skeleton_chain(_body_skeleton, arm_chain, wrist_target, 10)
+		_solve_skeleton_chain(_body_skeleton, arm_chain, wrist_target, 30)
+		_orient_arm_elbow(side)
 
 
 ## Resolves the weapon's right and left grip anchors against the actual imported rifle surfaces.
@@ -652,20 +1068,19 @@ func _resolve_weapon_grip_points() -> void:
 		_weapon_grip_left_local[index] = left_surface.point + left_surface.normal * local_clearance
 
 
-## Builds ten fingertip targets on the grip and support-hand surfaces of every rifle.
+## Calibrates rifle fingertip targets from the weapon-ready rig and restores the relaxed idle pose.
 func _build_weapon_finger_contacts() -> void:
 	_weapon_finger_targets.clear()
 
 	for weapon_index in range(_weapon_models.size()):
 		_body_animation_player.play("aim_idle")
 		_body_animation_player.advance(0.0)
+		_update_look_skeleton()
 		_body_skeleton.force_update_all_bone_transforms()
 		_fit_weapon_to_character_hands(weapon_index)
 
 		var weapon := _weapon_models[weapon_index]
 		var finger_targets: Dictionary = {}
-		var skeleton_to_camera := _camera.global_transform.affine_inverse() * _body_skeleton.global_transform
-
 		for side_index in range(2):
 			var finger_chains: Array = RIGHT_FINGER_CHAINS if side_index == 0 else LEFT_FINGER_CHAINS
 			var mesh_name: String = RIGHT_GRIP_MESHES[weapon_index] if side_index == 0 else LEFT_GRIP_MESHES[weapon_index]
@@ -678,8 +1093,7 @@ func _build_weapon_finger_contacts() -> void:
 					continue
 
 				var tip_pose := _body_skeleton.get_bone_global_pose(tip_bone_index)
-				var query_camera: Vector3 = skeleton_to_camera * tip_pose.origin
-				var query_weapon: Vector3 = weapon.global_transform.affine_inverse() * _camera.global_transform * query_camera
+				var query_weapon: Vector3 = weapon.global_transform.affine_inverse() * _body_skeleton.global_transform * tip_pose.origin
 				var surface := _find_closest_mesh_surface_point(weapon, weapon, mesh_name, query_weapon)
 				if surface.is_empty():
 					push_error("Unable to resolve %s contact on %s." % [tip_bone_name, weapon.name])
@@ -690,8 +1104,12 @@ func _build_weapon_finger_contacts() -> void:
 
 		_weapon_finger_targets.append(finger_targets)
 
-	_body_animation_player.play("aim_idle")
-	_body_animation_player.advance(0.0)
+	_body_animation_player.play("idle")
+	_body_animation_player.seek(0.2, true)
+	for bone_name in _neutral_arm_poses:
+		var bone_index := _body_skeleton.find_bone(bone_name)
+		_body_skeleton.set_bone_pose(bone_index, _neutral_arm_poses[bone_name])
+	_update_look_skeleton()
 	_body_skeleton.force_update_all_bone_transforms()
 
 
@@ -917,6 +1335,9 @@ func _switch_weapon(weapon_index: int) -> void:
 		_weapon_models[index].visible = index == weapon_index
 
 	_active_weapon_index = weapon_index
+	if _weapon_crosshair != null:
+		_weapon_crosshair.call("set_weapon_profile", weapon_index)
+	_shots_in_sequence = 0
 	_update_weapon_pose()
 
 
@@ -926,12 +1347,16 @@ func _apply_mouse_look(relative: Vector2) -> void:
 	_camera_pitch = clampf(_camera_pitch - relative.y * MOUSE_SENSITIVITY, -PITCH_LIMIT, PITCH_LIMIT)
 
 
-## Reads mouse, keyboard, and gamepad actions for camera movement, aiming, weapons, jumping, pause, and cursor capture.
+## Reads mouse, keyboard, and gamepad actions for camera movement, toggled aiming, weapons, jumping, pause, and cursor capture.
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:
 		var key_event := event as InputEventKey
 		if key_event.keycode == KEY_ESCAPE or key_event.physical_keycode == KEY_ESCAPE:
 			_toggle_pause_dialog()
+			get_viewport().set_input_as_handled()
+			return
+		if key_event.keycode == KEY_V or key_event.physical_keycode == KEY_V:
+			_cycle_fire_mode()
 			get_viewport().set_input_as_handled()
 			return
 
@@ -953,14 +1378,19 @@ func _unhandled_input(event: InputEvent) -> void:
 
 	if event is InputEventMouseButton:
 		var mouse_button := event as InputEventMouseButton
-		if mouse_button.button_index == MOUSE_BUTTON_LEFT and mouse_button.pressed:
-			_discard_next_mouse_motion = true
-			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+		if mouse_button.button_index == MOUSE_BUTTON_LEFT:
+			if mouse_button.pressed:
+				if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+					_discard_next_mouse_motion = true
+					Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+				else:
+					_start_weapon_fire()
+			else:
+				_fire_held = false
 
 	if event.is_action_pressed("player_aim"):
-		_aim_requested = true
-	elif event.is_action_released("player_aim"):
-		_aim_requested = false
+		_aim_requested = not _aim_requested
+		_update_aim_visibility()
 
 	if event.is_action_pressed("player_weapon_1"):
 		_switch_weapon(WEAPON_AK74M)
@@ -983,22 +1413,24 @@ func _update_player_animation(delta: float = 1.0 / 60.0) -> void:
 		return
 
 	var horizontal_speed := Vector2(velocity.x, velocity.z).length()
-	var animation_name := "aim_idle"
+	var animation_name := "idle"
 
 	if _is_crouching:
-		animation_name = "aim_crouch_walk" if horizontal_speed > 0.12 else "aim_crouch_idle"
+		animation_name = "crouch_walk" if horizontal_speed > 0.12 else "crouch_idle"
 	elif horizontal_speed > 0.12:
-		animation_name = "aim_sprint" if _is_sprinting else "aim_walk"
+		animation_name = "sprint" if _is_sprinting else "walk"
 
 	if _body_animation_player.current_animation != animation_name:
 		_body_animation_player.play(animation_name, ANIMATION_TRANSITION_TIME)
+		if animation_name == "idle":
+			_body_animation_player.seek(0.2, true)
 
 	var target_speed_scale := 1.0
-	if animation_name == "aim_walk":
+	if animation_name == "walk":
 		target_speed_scale = clampf(horizontal_speed / WALK_SPEED, 0.75, 1.5)
-	elif animation_name == "aim_sprint":
+	elif animation_name == "sprint":
 		target_speed_scale = clampf(horizontal_speed / RUN_SPEED, 0.8, 1.35)
-	elif animation_name == "aim_crouch_walk":
+	elif animation_name == "crouch_walk":
 		target_speed_scale = clampf(horizontal_speed / CROUCH_SPEED, 0.75, 1.3)
 
 	_body_animation_player.speed_scale = move_toward(
@@ -1131,6 +1563,10 @@ func _open_pause_dialog(network_game: bool) -> void:
 	_pause_dialog_open = true
 	_pause_tree_requested = not network_game
 	_aim_requested = false
+	_aim_blend = 0.0
+	_update_aim_visibility()
+	if _camera != null:
+		_camera.fov = HIP_FOV
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
 	var locale := GameSettings.get_locale()
@@ -1192,7 +1628,7 @@ func _physics_process(delta: float) -> void:
 		return
 
 	_is_crouching = Input.is_action_pressed("player_crouch")
-	_is_sprinting = Input.is_action_pressed("player_sprint") and not _is_crouching
+	_is_sprinting = Input.is_action_pressed("player_sprint") and not _is_crouching and not _aim_requested
 	_crouch_blend = move_toward(_crouch_blend, 1.0 if _is_crouching else 0.0, delta * 5.0)
 
 	var crouch_height := lerpf(1.8, 1.18, _crouch_blend)
@@ -1208,6 +1644,7 @@ func _physics_process(delta: float) -> void:
 	var right := global_transform.basis.x
 	var move_direction := (right * input_direction.x + forward * input_direction.y).normalized()
 	var move_speed := CROUCH_SPEED if _is_crouching else RUN_SPEED if _is_sprinting else WALK_SPEED
+	move_speed *= lerpf(1.0, AIM_MOVE_SPEED_MULTIPLIER, _aim_blend)
 	var target_velocity := move_direction * move_speed
 	var horizontal_velocity := Vector2(velocity.x, velocity.z)
 	var target_horizontal_velocity := Vector2(target_velocity.x, target_velocity.z)

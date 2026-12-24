@@ -7,7 +7,7 @@ Language: GDScript
 Launch:
 - Double-click Play.bat to run the game.
 - Double-click Editor.bat to open the project in the Godot editor.
-- Godot is installed separately at C:\FILES\TOOLS\Godot_4.8.
+- Godot is installed separately at ..\GODOT\Godot_v4.8-stable_win64.exe, relative to the project directory.
 
 Audio output startup:
 - The main menu checks AudioServer.get_driver_name() and AudioServer.get_output_device_list() during startup.
@@ -43,8 +43,11 @@ Settings:
 
 Survival status HUD:
 - Health, fatigue, and hunger meters are displayed in the lower-left corner and start at 100 points.
-- The upper-right circular soldier emblem displays normal skin tone, red fever, blue hypothermia, toxic green poison, or gray-black death.
-- Damage calls trigger a white-centered red radial flash at the supplied normalized point inside the emblem.
+- The upper-right HUD window displays a live 3D side view of the player's full soldier model, always facing left.
+- The preview renders in its own isolated 3D world and copies every local bone transform from the live 78-bone skeleton, including locomotion, crouch, head and torso pitch, arm IK, and finger contacts.
+- The preview root remains fixed in place and keeps its facing direction during jump animations; only the skeletal pose changes.
+- The condition ring displays normal skin tone, red fever, blue hypothermia, toxic green poison, or gray-black death.
+- Damage calls trigger a white-centered red radial flash at the supplied normalized point over the 3D preview.
 - PlayerController.set_survival_status(health, fatigue, hunger) updates the three meters.
 - PlayerController.set_character_condition(condition) selects the environmental or medical condition shown by the emblem.
 - PlayerController.apply_damage(amount, hit_position) reduces health and triggers the localized damage flash. Setting all three survival values and condition effects is exposed to gameplay systems; passive fatigue and hunger drain rates are not assigned yet.
@@ -75,12 +78,19 @@ Left Ctrl — crouch movement
 Left Shift — sprint
 Space — jump
 Mouse — look around
-Hold right mouse button — aim down sights
+Right mouse click — toggle aim down sights
 1 — select AK-74M
 2 — select AK-12
 Escape — single-player pause / network return-to-menu dialog
 Left mouse button — capture mouse cursor again
 
+Weapon handling:
+- V cycles the active fire mode: single shot, three-round burst, and automatic fire.
+- Left mouse button fires while the mouse cursor is captured. The first click after cursor release recaptures the cursor.
+- ADS reduces movement speed progressively to 62% of the normal movement speed.
+- Each rifle uses its own ADS crosshair profile. The reticle expands with shot spread and contracts as the weapon recovers.
+- Single, burst, and automatic fire use different spread growth and recovery behavior. Automatic fire produces the widest sustained spread.
+- Shots currently use camera-origin ray queries and randomized ballistic spread. Target damage, ammunition, muzzle effects, and firing audio are not connected yet.
 Menu keyboard controls:
 - Up/Down arrows move focus through menu buttons and settings controls.
 - Enter activates the focused button or opens the focused parameter selector.
@@ -102,9 +112,10 @@ Project structure:
 - scripts/graphics_settings.gd — graphics profiles and persistence.
 - scripts/game_settings.gd — language, master audio, keyboard/gamepad InputMap bindings, and settings persistence.
 - scripts/main_menu.gd — localized menus, audio warning, language flags, graphics/audio/control settings, input remapping, keyboard navigation, and quit confirmation.
-- scripts/player_controller.gd — smoothed player movement, crouch and sprint locomotion, first-person body and camera, health/fatigue/hunger values, survival status HUD, single-player pause, and multiplayer return-to-menu confirmation.
-- scripts/status_emblem.gd — circular weapon-free soldier silhouette, normal/fever/hypothermia/poison/dead condition colors, and a localized radial damage flash.
-- scripts/battlefield.gd — battlefield geometry, generated PBR environment textures, soldier actors, and localized gameplay hints.
+- scripts/weapon_crosshair.gd — weapon-specific ADS reticle geometry, visibility, and spread response.
+- scripts/player_controller.gd — smoothed movement aligned with the soldier's anatomical front, relaxed crouch and sprint locomotion, face-anchored camera, same-direction camera and spine/neck/head pitch, torso-anchored two-handed rifle IK with outward elbow poles and bounded torso pitch, camera-aligned ADS, survival status HUD, single-player pause, and multiplayer return-to-menu confirmation.
+- scripts/status_emblem.gd — isolated stationary side-view 3D player pose preview with live skeletal IK synchronization, matching AK-74M/AK-12 weapon transforms and active-slot visibility, condition ring, and localized radial damage flash.
+- scripts/battlefield.gd — battlefield geometry, generated PBR environment textures, soldier actors whose facing direction follows their patrol path, and localized gameplay hints.
 - assets/fonts/RobotoCondensed.ttf — bundled Latin and Cyrillic interface font (SIL Open Font License 1.1).
 - assets/ui/flag_ru.svg and assets/ui/flag_en.svg — language selection flags.
 - tools/verify_audio_output_warning.gd — headless verification of the missing-audio warning, both splash screens, and the one-time startup flow across menu reloads.
@@ -116,7 +127,8 @@ Project structure:
 - design/WEAPON_ROSTER.md — planned weapon set and imported first-person models.
 - design/ASSET_CREDITS.md — third-party asset sources and licences.
 - tools/verify_ak74m_runtime.gd — headless validation of both first-person weapons, materials, geometry, orientation, and switching.
-- tools/verify_player_body_runtime.gd — headless validation of player body visibility, crouch/sprint transitions, FPS arms, camera motion, and grip alignment.
+- tools/verify_weapon_runtime.gd — headless validation of ADS shadow configuration, weapon reticles, movement scaling, fire modes, burst length, and ballistic spread.
+- tools/verify_player_body_runtime.gd — headless validation of relaxed player and NPC stances, isolated side-view HUD preview, camera motion, ADS, weapon grip alignment, movement, and jumping.
 
 Current first-person weapons:
 
@@ -140,7 +152,7 @@ AK-12:
 - Runtime model: assets/weapons/ak12_momsboxtv_baked.glb.
 - Geometry: 2 mesh nodes, 23,493 triangles, approximately 0.940 m after first-person normalisation.
 - Shading: baked vertex colors, displayed with Godot StandardMaterial3D.
-- The model is centered, rotated to align its barrel with camera forward, and attached to the same first-person camera as the AK-74M.
+- The model is centered and rotated to align its barrel with the weapon attachment. Its direction follows the upper torso while carried and the camera while ADS is active.
 
 Weapon selection:
 - Press 1 to select the AK-74M.
@@ -150,7 +162,7 @@ Weapon selection:
 - AK-12 first-person length: 0.940 m.
 - The AK-12 view model is rolled around its barrel axis so the magazine faces down and the barrel remains aligned with camera forward.
 - Each rifle has its own right-hand and support-hand grip anchors resolved from the triangles of its pistol grip and handguard.
-- The rifle view-model roots are placed approximately 0.90 m in front of the camera so their stocks and support hands remain ahead of the near plane.
+- Both rifles are parented to the separate weapon-pose attachment, not the camera. The active weapon remains aligned with the anatomical hand contacts while the attachment follows the upper torso in hip-fire and the camera in ADS.
 - Grip positions are stored in each weapon's local coordinate space and follow the rifle during aiming transitions.
 
 Player body, anatomical hands, and first-person weapons:
@@ -161,20 +173,20 @@ Player body, anatomical hands, and first-person weapons:
 - Runtime body: assets/characters/soldier_bamen.glb.
 - Body geometry: one skinned soldier mesh with 78 skeleton bones, 11,104 triangles, and 11 material surfaces.
 - The same mesh and skeleton provide the visible torso, shoulders, upper arms, elbows, forearms, wrists, hands, fingers, hips, knees, feet, and boots.
-- The player body uses aim_idle, aim_walk, aim_run, aim_sprint, aim_crouch_idle, aim_crouch_walk, jump_start, jump, and jump_land animation clips.
-- The player and both battlefield soldiers use the same imported anatomical rig. No separate first-person arm mesh or procedural shoulder sleeve is instantiated.
-- The complete player body remains at its anatomical bone scales. The body mesh uses render layer 2, and the first-person camera renders layers 1 and 2.
-- The first-person camera is a child of a BoneAttachment3D targeting mixamorig_Head. Its neutral eye position is derived from the imported head-bone pose and remains stabilized against locomotion and jump-animation translation.
-- Spine, Spine1, Spine2, Neck, and Head use their neutral reference rotations as the animation base. Mouse pitch is distributed across this chain with weights 0.12, 0.18, 0.20, 0.28, and 0.22.
-- The first-person head attachment rotates the eye offset with the real head bone, while the camera position compensates for animation bob. The camera near plane is 0.015 m.
+- The player body uses relaxed idle, walk, run, sprint, crouch_idle, crouch_walk, jump_start, jump, and jump_land animation clips.
+- The player and both battlefield soldiers use the same imported anatomical rig. The player and NPCs use relaxed idle and locomotion clips by default; weapon-ready aim_* clips are not used as their standing or walking poses. A first-person hands mesh is generated from the Soldier_Skin surface and uses the original skin and skeleton bindings.
+- The complete player body remains at its anatomical bone scales on render layer 2. In hip-fire mode the camera renders layers 1 and 2; in ADS it renders layer 1 and the isolated skinned hands, leaving the torso and head out of the first-person view.
+- The first-person camera is a child of a BoneAttachment3D targeting mixamorig_Head. Its position is anchored to a measured eye-level point on the facial mesh and offset 25 mm outward from the face surface.
+- Spine, Spine1, Spine2, Neck, and Head use their imported global rest orientations as the locomotion-stabilization base, so Hips animation does not rotate the head. Mouse pitch is distributed across this chain with weights 0.16, 0.20, 0.24, 0.18, and 0.22; the upper torso contributes 60 percent of the total bend while the neck and head complete the look direction.
+- The camera follows the facial surface anchor through head-bone translation and receives the full mouse pitch. In hip-fire mode the weapon attachment follows the upper-torso pitch and the animated hand contacts, without being driven by the camera. During ADS it smoothly aligns its orientation with the camera while keeping the weapon pivot near the anatomical shoulder position. The camera near plane is 0.015 m.
 - Both rifle grips are positioned against the proximal finger-bone centers of the animated soldier hands. The weapon model retains its authored scale and base orientation.
 - The right palm anchors the pistol grip. The left shoulder, upper arm, and forearm chain solves toward the support-hand grip on the handguard.
 - Each finger is represented by its own anatomical bone chain. Five right-hand and five left-hand chains receive separate weapon-local fingertip targets.
 - Fingertip targets are projected onto the actual pistol-grip and handguard triangles with a 3 mm surface clearance. A shortest-arc cyclic coordinate descent solver updates each finger joint against its stored contact point.
 - Both weapon models use the same soldier skeleton and anatomical hand chains. Switching rifles rebuilds neither the body mesh nor its skeleton.
-- Headless validation checks the 78-bone body, arm and leg landmarks, palm-to-grip distance, ten fingertip surface contacts, camera stabilization, both weapon scales, ADS, movement, and jumping.
-- The first-person rifle models are positioned in the camera's forward view while their authored geometry retains the 0.944 m AK-74M and 0.940 m AK-12 lengths.
-- Hold the right mouse button to move the camera into aiming mode and narrow its field of view.
+- Headless validation checks the 78-bone body, arm and leg landmarks, palm-to-grip distance, ten fingertip surface contacts, camera stabilization, torso-driven hip-fire weapon pose, camera-aligned ADS, the stationary side-view HUD skeleton, both weapon scales, movement, and jumping.
+- The first-person rifle models are positioned in the forward view while their authored geometry retains the 0.944 m AK-74M and 0.940 m AK-12 lengths.
+- A right mouse click toggles ADS on and off. Releasing the button does not change the selected mode; the next click returns to hip fire.
 - The first captured mouse-motion event is ignored after launch or cursor recapture to prevent an initial camera jump.
 
 

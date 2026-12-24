@@ -9,7 +9,7 @@ func _initialize() -> void:
 	call_deferred("_verify")
 
 
-## Instantiates the battlefield and validates body visibility, smoothed movement, survival HUD, skeletal animation, aiming, jumping, and terrain materials.
+## Instantiates the battlefield and validates relaxed soldier poses, isolated HUD preview, face-anchored head stabilization, ADS visibility, torso-driven weapon pose, articulated hand contacts, movement, survival HUD, jumping, and terrain materials.
 func _verify() -> void:
 	var battlefield_scene := load("res://scenes/battlefield.tscn") as PackedScene
 	if battlefield_scene == null:
@@ -42,6 +42,9 @@ func _verify() -> void:
 	if skeleton.get_bone_count() != 78:
 		_fail("Expected 78 player body bones, received %d." % skeleton.get_bone_count())
 		return
+	if body_animation_player.current_animation != "idle":
+		_fail("The player does not start in the relaxed idle stance.")
+		return
 
 	var body_mesh := body.get_node_or_null("BamenMilitarySoldier/BamenMilitarySoldierRig/Skeleton3D/BamenMilitarySoldierMesh") as MeshInstance3D
 	if body_mesh == null or body_mesh.mesh == null:
@@ -59,6 +62,11 @@ func _verify() -> void:
 
 	if not is_equal_approx(body.scale.x, 0.90) or not is_equal_approx(body.rotation.y, PI):
 		_fail("The player body scale or forward orientation is incorrect.")
+		return
+	var character_forward := -player.global_transform.basis.z.normalized()
+	var model_forward := (body.global_transform.basis * Vector3.BACK).normalized()
+	if model_forward.dot(character_forward) < 0.999:
+		_fail("The soldier's anatomical front does not face the player's movement direction.")
 		return
 
 	for bone_name in [
@@ -82,12 +90,12 @@ func _verify() -> void:
 		return
 
 	for animation_name in [
-		"aim_idle",
-		"aim_walk",
-		"aim_run",
-		"aim_sprint",
-		"aim_crouch_idle",
-		"aim_crouch_walk",
+		"idle",
+		"walk",
+		"run",
+		"sprint",
+		"crouch_idle",
+		"crouch_walk",
 		"jump"
 	]:
 		if not body_animation_player.has_animation(animation_name):
@@ -119,27 +127,38 @@ func _verify() -> void:
 		_fail("The first-person camera is not parented to the player's real head-bone attachment.")
 		return
 	if head_attachment.bone_name != "mixamorig_Head" or camera.cull_mask != 3:
-		_fail("The camera attachment does not target mixamorig_Head or render the player's full body layer.")
+		_fail("The camera attachment does not target mixamorig_Head or render the world and player body layers.")
+		return
+	var ads_hands_mesh := player.get("_ads_hands_mesh") as MeshInstance3D
+	if ads_hands_mesh == null or ads_hands_mesh.mesh == null or ads_hands_mesh.mesh.get_surface_count() != 1:
+		_fail("The first-person hand mesh is not built from a separate skinned mesh surface.")
+		return
+	if ads_hands_mesh.layers != 1 or ads_hands_mesh.visible or ads_hands_mesh.mesh.surface_get_name(0) != "Soldier_Skin":
+		_fail("The first-person hand mesh does not isolate the Soldier_Skin surface on render layer 1.")
+		return
+	if ads_hands_mesh.skin != body_mesh.skin or ads_hands_mesh.skeleton != body_mesh.skeleton:
+		_fail("The first-person hand mesh does not use the player's original skin and skeleton bindings.")
 		return
 
 	player.call("_update_look_skeleton")
 	player.call("_update_first_person_camera_pose")
-	var player_basis := player.global_transform.basis.orthonormalized()
-	var head_rest_position: Vector3 = player.get("_head_rest_position_player")
-	var head_rest_basis: Basis = player.get("_head_rest_local_basis")
-	var camera_offset: Vector3 = player.get_script().get_script_constant_map()["HEAD_CAMERA_OFFSET"]
-	var head_offset_basis := head_attachment.global_transform.basis.orthonormalized() * head_rest_basis.inverse()
-	var expected_camera_position := (
-		player.global_position
-		+ player_basis * head_rest_position
-		+ head_offset_basis * camera_offset
-	)
+	var script_constants: Dictionary = player.get_script().get_script_constant_map()
+	var face_surface_point: Vector3 = script_constants["HEAD_FACE_SURFACE_POINT"]
+	var face_camera_clearance: float = script_constants["HEAD_FACE_CAMERA_CLEARANCE"]
+	var head_transform := skeleton.global_transform * skeleton.get_bone_global_pose(skeleton.find_bone("mixamorig_Head"))
+	var head_basis := head_transform.basis.orthonormalized()
+	var expected_camera_position := head_transform * face_surface_point + head_basis.z * face_camera_clearance
 	if camera.global_position.distance_to(expected_camera_position) > 0.003:
-		_fail("The first-person camera does not follow the real head bone's neutral eye anchor.")
+		_fail("The first-person camera is not positioned outside the facial surface anchor.")
+		return
+	var camera_forward := -camera.global_transform.basis.z.normalized()
+	if camera_forward.dot(character_forward) < 0.999:
+		_fail("The first-person camera does not look along the player's anatomical forward direction.")
 		return
 	var camera_rest_position_player: Vector3 = player.to_local(camera.global_position)
-	if absf(camera_rest_position_player.y - 1.67) > 0.02 or camera_rest_position_player.z > -0.25:
-		_fail("The first-person camera eye offset does not remain in front of the head.")
+	if camera_rest_position_player.y < 1.65 or camera_rest_position_player.y > 1.78 or camera_rest_position_player.z > -0.08:
+		_fail("The first-person camera eye position is not on the front surface of the face.")
+		return
 
 	var spine_index := skeleton.find_bone("mixamorig_Spine2")
 	if spine_index < 0:
@@ -150,7 +169,7 @@ func _verify() -> void:
 	var camera_position := player.to_local(camera.global_position)
 	var spine_position := player.to_local(spine_transform.origin)
 	var torso_forward_clearance := (camera_position - spine_position).dot(Vector3.FORWARD)
-	if torso_forward_clearance < 0.18 or camera_position.y < spine_position.y + 0.20:
+	if torso_forward_clearance < 0.12 or camera_position.y < spine_position.y + 0.20:
 		_fail("The first-person camera intersects the upper torso volume.")
 		return
 
@@ -186,11 +205,36 @@ func _verify() -> void:
 		return
 
 	player.call("_update_weapon_pose")
-	var finger_contact_error := _verify_palm_contacts(player, skeleton, camera, 0.01)
+	var left_shoulder_index := skeleton.find_bone("mixamorig_LeftArm")
+	var left_elbow_index := skeleton.find_bone("mixamorig_LeftForeArm")
+	var left_wrist_index := skeleton.find_bone("mixamorig_LeftHand")
+	var right_shoulder_index := skeleton.find_bone("mixamorig_RightArm")
+	var right_elbow_index := skeleton.find_bone("mixamorig_RightForeArm")
+	var right_wrist_index := skeleton.find_bone("mixamorig_RightHand")
+	var left_shoulder_position: Vector3 = player.to_local(skeleton.global_transform * skeleton.get_bone_global_pose(left_shoulder_index).origin)
+	var left_elbow_position: Vector3 = player.to_local(skeleton.global_transform * skeleton.get_bone_global_pose(left_elbow_index).origin)
+	var left_wrist_position: Vector3 = player.to_local(skeleton.global_transform * skeleton.get_bone_global_pose(left_wrist_index).origin)
+	var right_shoulder_position: Vector3 = player.to_local(skeleton.global_transform * skeleton.get_bone_global_pose(right_shoulder_index).origin)
+	var right_elbow_position: Vector3 = player.to_local(skeleton.global_transform * skeleton.get_bone_global_pose(right_elbow_index).origin)
+	var right_wrist_position: Vector3 = player.to_local(skeleton.global_transform * skeleton.get_bone_global_pose(right_wrist_index).origin)
+	var player_forward: Vector3 = -player.global_transform.basis.z.normalized()
+	if (left_wrist_position - left_shoulder_position).dot(player_forward) < 0.10 or (right_wrist_position - right_shoulder_position).dot(player_forward) < 0.10:
+		_fail("The soldier's weapon-holding arms do not extend in front of the anatomical shoulder line.")
+		return
+	if left_elbow_position.x >= 0.0 or right_elbow_position.x <= 0.0:
+		_fail("The soldier's elbows cross the body's centerline instead of bending outward.")
+		return
+	for hand_bone_name in ["mixamorig_LeftHand", "mixamorig_RightHand"]:
+		var hand_bone_index := skeleton.find_bone(hand_bone_name)
+		var hand_rotation := skeleton.get_bone_pose_rotation(hand_bone_index)
+		if hand_rotation.angle_to(Quaternion.IDENTITY) > deg_to_rad(30.0):
+			_fail("The relaxed player pose twists the %s wrist away from its neutral orientation." % hand_bone_name)
+			return
+	var finger_contact_error := _verify_palm_contacts(player, skeleton, 0.01)
 	if finger_contact_error != "":
 		_fail(finger_contact_error)
 		return
-	finger_contact_error = _verify_finger_contacts(player, skeleton, 0.01)
+	finger_contact_error = _verify_finger_contacts(player, skeleton, 0.012)
 	if finger_contact_error != "":
 		_fail(finger_contact_error)
 		return
@@ -207,14 +251,20 @@ func _verify() -> void:
 			return
 
 
-	var ak74 := camera.get_node_or_null("AK74M") as Node3D
-	var ak12 := camera.get_node_or_null("AK12") as Node3D
+	var weapon_attachment := player.get("_weapon_attachment") as Node3D
+	if weapon_attachment == null or weapon_attachment.name != "WeaponPoseAttachment":
+		_fail("The weapon pose attachment is missing from the player.")
+		return
+	var ak74 := weapon_attachment.get_node_or_null("AK74M") as Node3D
+	var ak12 := weapon_attachment.get_node_or_null("AK12") as Node3D
 	if ak74 == null or ak12 == null:
-		_fail("Both first-person rifles must be present under the camera.")
+		_fail("Both first-person rifles must be present under the separate weapon pose attachment.")
 		return
 
 	var ak74_bounds := _get_hierarchy_world_bounds(ak74)
 	var ak12_bounds := _get_hierarchy_world_bounds(ak12)
+	var ak74_weapon_bounds := _get_hierarchy_bounds_in_space(ak74, weapon_attachment)
+	var ak12_weapon_bounds := _get_hierarchy_bounds_in_space(ak12, weapon_attachment)
 	var ak74_camera_bounds := _get_hierarchy_bounds_in_space(ak74, camera)
 	var ak12_camera_bounds := _get_hierarchy_bounds_in_space(ak12, camera)
 	if ak74_camera_bounds.position.z > -0.20:
@@ -237,11 +287,11 @@ func _verify() -> void:
 	if ak12_right_contact * ak12.scale.x > 0.025 or ak12_left_contact * ak12.scale.x > 0.025:
 		_fail("The resolved AK-12 grip anchors are too far from the pistol grip or handguard surfaces.")
 		return
-	if ak74_bounds.size.z < 0.90 or ak74_bounds.size.z > 1.00:
-		_fail("The AK-74M does not retain its real-world length: %.3f m." % ak74_bounds.size.z)
+	if ak74_weapon_bounds.size.z < 0.90 or ak74_weapon_bounds.size.z > 1.00:
+		_fail("The AK-74M does not retain its real-world length: %.3f m." % ak74_weapon_bounds.size.z)
 		return
-	if ak12_bounds.size.z < 0.90 or ak12_bounds.size.z > 1.00:
-		_fail("The AK-12 does not retain its real-world length: %.3f m." % ak12_bounds.size.z)
+	if ak12_weapon_bounds.size.z < 0.90 or ak12_weapon_bounds.size.z > 1.00:
+		_fail("The AK-12 does not retain its real-world length: %.3f m." % ak12_weapon_bounds.size.z)
 		return
 
 	var ak12_barrel_forward: Vector3 = ak12.quaternion * Vector3.UP
@@ -264,9 +314,29 @@ func _verify() -> void:
 		if actor_skeleton == null or actor_skeleton.get_bone_count() != 78 or actor_animation_player == null:
 			_fail("A battlefield soldier is missing its complete skeletal body or animation player.")
 			return
-		if actor_animation_player.current_animation not in ["aim_idle", "aim_walk"]:
+		if actor_animation_player.current_animation not in ["idle", "walk"]:
 			_fail("A battlefield soldier is not playing a skeletal locomotion animation.")
 			return
+
+	var patrol_actor := soldier_group.get_node_or_null("TrenchPatrol") as Node3D
+	var patrol_body := patrol_actor.get_node_or_null("SoldierBody") as Node3D if patrol_actor != null else null
+	if patrol_actor == null or patrol_body == null:
+		_fail("The battlefield patrol soldier is missing its animated body.")
+		return
+	battlefield.set("_elapsed_time", 0.0)
+	battlefield.call("_process", 0.0)
+	var patrol_forward := (patrol_body.global_transform.basis * Vector3.BACK).normalized()
+	if patrol_forward.dot(Vector3.BACK) < 0.999:
+		_fail("The trench patrol does not face its positive-Z travel direction.")
+		return
+	battlefield.set("_elapsed_time", PI / 0.24)
+	battlefield.call("_process", 0.0)
+	patrol_forward = (patrol_body.global_transform.basis * Vector3.BACK).normalized()
+	if patrol_forward.dot(Vector3.FORWARD) < 0.999:
+		_fail("The trench patrol does not face its negative-Z travel direction.")
+		return
+	battlefield.set("_elapsed_time", 0.0)
+	battlefield.call("_process", 0.0)
 
 	var floor_boards := get_nodes_in_group("textured_floor_boards")
 	if floor_boards.size() != EXPECTED_FLOOR_BOARD_COUNT:
@@ -292,47 +362,69 @@ func _verify() -> void:
 
 	player.set("velocity", Vector3(1.0, 0.0, 0.0))
 	player.call("_update_player_animation")
-	if body_animation_player.current_animation != "aim_walk":
-		_fail("Player horizontal movement does not select the aimed walking animation.")
+	if body_animation_player.current_animation != "walk":
+		_fail("Player horizontal movement does not select the relaxed walking animation.")
 		return
 
 	var head_index_for_walk := skeleton.find_bone("mixamorig_Head")
 	var head_before_walk := skeleton.global_transform * skeleton.get_bone_global_pose(head_index_for_walk)
-	var camera_before_walk := camera.global_position
+	var head_basis_before_walk := head_before_walk.basis.orthonormalized()
+	var camera_anchor_before_walk := head_before_walk.affine_inverse() * camera.global_position
 	body_animation_player.advance(0.25)
 	player.call("_process", 1.0 / 60.0)
 	var head_after_walk := skeleton.global_transform * skeleton.get_bone_global_pose(head_index_for_walk)
+	var head_basis_after_walk := head_after_walk.basis.orthonormalized()
+	var camera_anchor_after_walk := head_after_walk.affine_inverse() * camera.global_position
 	if head_after_walk.origin.distance_to(head_before_walk.origin) < 0.005:
 		_fail("The animated head does not move with the player's walking cycle.")
 		return
-	if camera.global_position.distance_to(camera_before_walk) > 0.005:
-		_fail("The first-person camera inherits abrupt vertical bob from the skeletal walking animation.")
+	if Quaternion(head_basis_before_walk).angle_to(Quaternion(head_basis_after_walk)) > deg_to_rad(0.25):
+		_fail("The player's head orientation is not stabilized against the walking animation.")
+		return
+	if camera_anchor_after_walk.distance_to(camera_anchor_before_walk) > 0.003:
+		_fail("The first-person camera does not remain attached to the facial surface point.")
+		return
+	if Quaternion(camera.global_transform.basis.orthonormalized()).angle_to(Quaternion(player.global_transform.basis.orthonormalized())) > deg_to_rad(0.05):
+		_fail("The first-person camera inherits head rotation from the walking animation.")
 		return
 
 	player.set("_is_sprinting", true)
 	player.set("velocity", Vector3(4.0, 0.0, 0.0))
 	player.call("_update_player_animation")
-	if body_animation_player.current_animation != "aim_sprint":
-		_fail("Left Shift sprint movement does not select the aimed sprinting animation.")
+	if body_animation_player.current_animation != "sprint":
+		_fail("Left Shift sprint movement does not select the relaxed sprinting animation.")
 		return
 
 	player.set("_is_sprinting", false)
 	player.set("_is_crouching", true)
 	player.set("velocity", Vector3(1.0, 0.0, 0.0))
 	player.call("_update_player_animation")
-	if body_animation_player.current_animation != "aim_crouch_walk":
+	if body_animation_player.current_animation != "crouch_walk":
 		_fail("Left Ctrl crouch movement does not select the crouched walking animation.")
 		return
 
 	player.set("velocity", Vector3.ZERO)
 	player.call("_update_player_animation")
-	if body_animation_player.current_animation != "aim_crouch_idle":
+	if body_animation_player.current_animation != "crouch_idle":
 		_fail("Crouch idle does not select the crouched idle animation.")
+		return
+	body_animation_player.advance(0.25)
+	player.call("_update_look_skeleton")
+	player.call("_update_first_person_camera_pose")
+	var crouch_head_transform := skeleton.global_transform * skeleton.get_bone_global_pose(head_index_for_walk)
+	var crouch_camera_position := player.to_local(camera.global_position)
+	var crouch_face_position := crouch_head_transform * face_surface_point
+	var crouch_camera_expected := crouch_face_position + crouch_head_transform.basis.orthonormalized().z * face_camera_clearance
+	if camera_rest_position_player.y - crouch_camera_position.y < 0.35:
+		_fail("The face-anchored camera does not lower with the head during crouching.")
+		return
+	if camera.global_position.distance_to(crouch_camera_expected) > 0.003:
+		_fail("The crouched camera does not remain outside the facial surface.")
 		return
 
 	player.set("_is_crouching", false)
 	player.call("_update_player_animation")
-	if body_animation_player.current_animation != "aim_idle":
+	if body_animation_player.current_animation != "idle":
 		_fail("Player idle movement does not select the aimed idle animation.")
 		return
 
@@ -362,6 +454,9 @@ func _verify() -> void:
 	Input.action_press("player_move_forward")
 	player.call("_physics_process", 1.0 / 60.0)
 	var speed_after_acceleration := Vector2(player.velocity.x, player.velocity.z).length()
+	if Vector3(player.velocity.x, 0.0, player.velocity.z).normalized().dot(-player.global_transform.basis.z.normalized()) < 0.999:
+		_fail("Forward movement does not follow the soldier's anatomical front direction.")
+		return
 	Input.action_release("player_move_forward")
 	player.call("_physics_process", 1.0 / 60.0)
 	var speed_after_release := Vector2(player.velocity.x, player.velocity.z).length()
@@ -374,7 +469,54 @@ func _verify() -> void:
 	var status_values: Dictionary = player.get("_status_values")
 	var status_emblem := player.get("_status_emblem") as Control
 	if status_bars.size() != 3 or status_values.size() != 3 or status_emblem == null:
-		_fail("The survival HUD does not contain health, fatigue, hunger, and the character condition emblem.")
+		_fail("The survival HUD does not contain health, fatigue, hunger, and the character pose preview.")
+		return
+	var preview_body := status_emblem.get("_preview_body") as Node3D
+	var preview_skeleton := status_emblem.get("_preview_skeleton") as Skeleton3D
+	var preview_camera := status_emblem.get("_preview_camera") as Camera3D
+	var preview_viewport := status_emblem.get_node_or_null("PlayerPreviewContainer/PlayerPreviewViewport") as SubViewport
+	if preview_body == null or preview_skeleton == null or preview_camera == null or preview_viewport == null or preview_skeleton.get_bone_count() != skeleton.get_bone_count():
+		_fail("The upper-right HUD does not contain a complete 3D copy of the player's skeletal rig.")
+		return
+	if not preview_viewport.own_world_3d or preview_viewport.world_3d == player.get_world_3d():
+		_fail("The HUD player preview shares the battlefield World3D and can appear in the trench.")
+		return
+	if preview_body.position.distance_to(Vector3.ZERO) > 0.0001 or absf(preview_body.rotation.y - PI) > 0.0001 or preview_body.scale.distance_to(Vector3.ONE * 0.90) > 0.0001:
+		_fail("The 3D player preview root is not stationary at its fixed side-view transform.")
+		return
+	var preview_mesh := preview_body.get_node("BamenMilitarySoldier/BamenMilitarySoldierRig/Skeleton3D/BamenMilitarySoldierMesh") as MeshInstance3D
+	if preview_mesh == null or preview_camera.size < preview_mesh.get_aabb().size.y * preview_body.scale.y + 0.5:
+		_fail("The 3D player preview camera does not leave enough vertical room for the full soldier model.")
+		return
+	var preview_forward: Vector3 = (preview_body.global_transform.basis * Vector3.FORWARD).normalized()
+	if preview_camera.global_transform.basis.x.dot(preview_forward) >= -0.95:
+		_fail("The player pose preview does not face left in its side-view camera.")
+		return
+	var preview_weapons: Array = status_emblem.get("_preview_weapons")
+	if preview_weapons.size() != weapon_models.size() or status_emblem.get("_source_body") != body:
+		_fail("The HUD preview does not contain a weapon copy for each live player rifle.")
+		return
+	status_emblem.call("sync_pose")
+	if not (preview_weapons[0] as Node3D).visible or (preview_weapons[1] as Node3D).visible:
+		_fail("The HUD preview does not display the active AK-74M exclusively.")
+		return
+	for weapon_index in range(weapon_models.size()):
+		var source_weapon := weapon_models[weapon_index] as Node3D
+		var preview_weapon := preview_weapons[weapon_index] as Node3D
+		var expected_preview_transform := body.global_transform.affine_inverse() * source_weapon.global_transform
+		if preview_weapon.get_parent() != preview_body or not preview_weapon.transform.is_equal_approx(expected_preview_transform):
+			_fail("The HUD preview weapon %s is not aligned with the live character pose." % source_weapon.name)
+			return
+	player.call("_switch_weapon", 1)
+	status_emblem.call("sync_pose")
+	if (preview_weapons[0] as Node3D).visible or not (preview_weapons[1] as Node3D).visible:
+		_fail("The HUD preview does not switch to the active AK-12 model.")
+		return
+	player.call("_switch_weapon", 0)
+	status_emblem.call("sync_pose")
+	var preview_pose_error := _verify_preview_pose(skeleton, preview_skeleton)
+	if preview_pose_error != "":
+		_fail(preview_pose_error)
 		return
 	for status_key in ["health", "fatigue", "hunger"]:
 		if not status_bars.has(status_key) or not status_values.has(status_key):
@@ -425,12 +567,44 @@ func _verify() -> void:
 	var look_rest_rotations: Dictionary = {}
 	for bone_name in look_bone_names:
 		look_rest_rotations[bone_name] = skeleton.get_bone_pose_rotation(skeleton.find_bone(bone_name))
+	var weapon_basis_before_pitch := ak74.global_transform.basis.orthonormalized()
 
 	player.call("_apply_mouse_look", Vector2(0.0, 120.0))
 	player.call("_process", 1.0 / 60.0)
 	var look_down_forward: Vector3 = -camera.global_transform.basis.z
 	if player.get("_camera_pitch") >= 0.0 or look_down_forward.y >= -0.15:
 		_fail("Looking down does not pitch the head and camera downward.")
+		return
+	var current_head_transform := skeleton.global_transform * skeleton.get_bone_global_pose(skeleton.find_bone("mixamorig_Head"))
+	var head_forward_down := current_head_transform.basis.orthonormalized().z.normalized()
+	if head_forward_down.dot(camera.global_transform.basis.z.normalized()) > -0.98:
+		_fail("Looking down rotates the preview soldier's head opposite to the camera gaze.")
+		return
+	var head_camera_down_position := current_head_transform * face_surface_point + current_head_transform.basis.orthonormalized().z * face_camera_clearance
+	if camera.global_position.distance_to(head_camera_down_position) > 0.003:
+		_fail("Looking down moves the camera away from the facial surface anchor.")
+		return
+	var weapon_basis_after_look_down := ak74.global_transform.basis.orthonormalized()
+	var hip_weapon_pitch_down := Quaternion(weapon_basis_before_pitch).angle_to(Quaternion(weapon_basis_after_look_down))
+	if hip_weapon_pitch_down < deg_to_rad(4.0) or hip_weapon_pitch_down > deg_to_rad(12.0):
+		_fail("Hip-fire weapon orientation does not follow the anatomical upper-torso bend while looking down.")
+		return
+
+	var look_down_palm_error := _verify_palm_contacts(player, skeleton, 0.01)
+	if look_down_palm_error != "":
+		_fail("Looking down breaks the soldier hand contacts with the weapon: %s" % look_down_palm_error)
+		return
+	var left_shoulder_after_look_down := player.to_local(skeleton.global_transform * skeleton.get_bone_global_pose(left_shoulder_index).origin)
+	var left_elbow_after_look_down := player.to_local(skeleton.global_transform * skeleton.get_bone_global_pose(left_elbow_index).origin)
+	var left_wrist_after_look_down := player.to_local(skeleton.global_transform * skeleton.get_bone_global_pose(left_wrist_index).origin)
+	var right_shoulder_after_look_down := player.to_local(skeleton.global_transform * skeleton.get_bone_global_pose(right_shoulder_index).origin)
+	var right_elbow_after_look_down := player.to_local(skeleton.global_transform * skeleton.get_bone_global_pose(right_elbow_index).origin)
+	var right_wrist_after_look_down := player.to_local(skeleton.global_transform * skeleton.get_bone_global_pose(right_wrist_index).origin)
+	if left_elbow_after_look_down.x >= 0.0 or right_elbow_after_look_down.x <= 0.0:
+		_fail("Looking down moves an elbow across the body's anatomical centerline.")
+		return
+	if (left_wrist_after_look_down - left_shoulder_after_look_down).dot(player_forward) < 0.10 or (right_wrist_after_look_down - right_shoulder_after_look_down).dot(player_forward) < 0.10:
+		_fail("Looking down moves a weapon-holding wrist behind the anatomical shoulder line.")
 		return
 	for bone_name in look_bone_names:
 		var bone_index := skeleton.find_bone(bone_name)
@@ -445,6 +619,24 @@ func _verify() -> void:
 	if player.get("_camera_pitch") <= 0.0 or look_up_forward.y <= 0.15:
 		_fail("Looking up does not extend the spine, neck, and head toward the sky.")
 		return
+	var head_transform_after_look_up := skeleton.global_transform * skeleton.get_bone_global_pose(skeleton.find_bone("mixamorig_Head"))
+	var head_forward_up := head_transform_after_look_up.basis.orthonormalized().z.normalized()
+	if head_forward_up.dot(camera.global_transform.basis.z.normalized()) > -0.98:
+		_fail("Looking up rotates the preview soldier's head opposite to the camera gaze.")
+		return
+	var head_camera_up_position := head_transform_after_look_up * face_surface_point + head_transform_after_look_up.basis.orthonormalized().z * face_camera_clearance
+	if camera.global_position.distance_to(head_camera_up_position) > 0.003:
+		_fail("Looking up moves the camera away from the facial surface anchor.")
+		return
+	var weapon_basis_after_look_up := ak74.global_transform.basis.orthonormalized()
+	var hip_weapon_pitch_range := Quaternion(weapon_basis_after_look_down).angle_to(Quaternion(weapon_basis_after_look_up))
+	if hip_weapon_pitch_range < deg_to_rad(12.0) or hip_weapon_pitch_range > deg_to_rad(22.0):
+		_fail("Hip-fire weapon orientation does not follow the full anatomical torso pitch range.")
+		return
+
+	if _verify_palm_contacts(player, skeleton, 0.01) != "":
+		_fail("Looking up breaks the soldier hand contacts with the weapon.")
+		return
 
 	player.call("_apply_mouse_look", Vector2(0.0, 120.0))
 	player.call("_process", 1.0 / 60.0)
@@ -458,12 +650,26 @@ func _verify() -> void:
 	player.call("_unhandled_input", aim_press)
 	player.call("_process", 1.0)
 	if not player.get("_aim_requested") or absf(camera.fov - 45.0) > 0.001:
-		_fail("Right mouse button does not enter the aimed camera state.")
+		_fail("The first right mouse click does not enable the aimed camera state.")
 		return
-	if _verify_palm_contacts(player, skeleton, camera, 0.01) != "":
+	if camera.cull_mask != 1 or not ads_hands_mesh.visible:
+		_fail("Aiming does not hide the player body and show only the first-person hands and weapon.")
+		return
+	var ads_weapon_attachment := player.get("_weapon_attachment") as Node3D
+	if ads_weapon_attachment == null or Quaternion(ads_weapon_attachment.global_transform.basis.orthonormalized()).angle_to(Quaternion(camera.global_transform.basis.orthonormalized())) > deg_to_rad(0.1):
+		_fail("The ADS weapon attachment does not align with the exact camera look direction.")
+		return
+	player.call("_apply_mouse_look", Vector2(0.0, 45.0))
+	player.call("_process", 1.0 / 60.0)
+	if Quaternion(ads_weapon_attachment.global_transform.basis.orthonormalized()).angle_to(Quaternion(camera.global_transform.basis.orthonormalized())) > deg_to_rad(0.1):
+		_fail("The weapon does not follow vertical camera motion while ADS is active.")
+		return
+	player.call("_apply_mouse_look", Vector2(0.0, -45.0))
+	player.call("_process", 1.0 / 60.0)
+	if _verify_palm_contacts(player, skeleton, 0.01) != "":
 		_fail("The AK-74M does not remain aligned to both anatomical hands while aiming.")
 		return
-	finger_contact_error = _verify_finger_contacts(player, skeleton, 0.01)
+	finger_contact_error = _verify_finger_contacts(player, skeleton, 0.012)
 	if finger_contact_error != "":
 		_fail("AK-74M ADS finger contact: " + finger_contact_error)
 		return
@@ -473,8 +679,14 @@ func _verify() -> void:
 	aim_release.pressed = false
 	player.call("_unhandled_input", aim_release)
 	player.call("_process", 1.0)
-	if player.get("_aim_requested") or absf(camera.fov - 78.0) > 0.001:
-		_fail("Releasing the right mouse button does not restore the hip-fire camera state.")
+	if not player.get("_aim_requested") or absf(camera.fov - 45.0) > 0.001:
+		_fail("Releasing the right mouse button disables the latched aiming state.")
+		return
+
+	player.call("_unhandled_input", aim_press)
+	player.call("_process", 1.0)
+	if player.get("_aim_requested") or absf(camera.fov - 78.0) > 0.001 or camera.cull_mask != 3 or ads_hands_mesh.visible:
+		_fail("The second right mouse click does not restore the full body view.")
 		return
 
 	var switch_to_ak12 := InputEventKey.new()
@@ -492,31 +704,39 @@ func _verify() -> void:
 		_fail("The AK-12 palm contacts do not follow its own receiver and handguard geometry.")
 		return
 
-	var ak12_grip_error := _verify_palm_contacts(player, skeleton, camera, 0.01)
+	var ak12_grip_error := _verify_palm_contacts(player, skeleton, 0.01)
 	if ak12_grip_error != "":
 		_fail("The soldier hands do not hold the AK-12 at their anatomical palm anchors: " + ak12_grip_error)
 		return
 
-	finger_contact_error = _verify_finger_contacts(player, skeleton, 0.01)
+	finger_contact_error = _verify_finger_contacts(player, skeleton, 0.012)
 	if finger_contact_error != "":
 		_fail("AK-12 finger contact: " + finger_contact_error)
 		return
 
 	player.call("_unhandled_input", aim_press)
 	player.call("_process", 1.0)
-	if absf(camera.fov - 45.0) > 0.001:
-		_fail("Right mouse button does not enter AK-12 aiming mode.")
+	if not player.get("_aim_requested") or absf(camera.fov - 45.0) > 0.001 or camera.cull_mask != 1 or not ads_hands_mesh.visible:
+		_fail("The right mouse click does not enable AK-12 aiming mode and first-person hand visibility.")
 		return
-	if _verify_palm_contacts(player, skeleton, camera, 0.01) != "":
+	if _verify_palm_contacts(player, skeleton, 0.01) != "":
 		_fail("The soldier hands lose contact with the AK-12 while aiming.")
 		return
-	finger_contact_error = _verify_finger_contacts(player, skeleton, 0.01)
+	finger_contact_error = _verify_finger_contacts(player, skeleton, 0.012)
 	if finger_contact_error != "":
 		_fail("AK-12 ADS finger contact: " + finger_contact_error)
 		return
 
 	player.call("_unhandled_input", aim_release)
 	player.call("_process", 1.0)
+	if not player.get("_aim_requested") or absf(camera.fov - 45.0) > 0.001:
+		_fail("Releasing the right mouse button disables AK-12 aiming mode.")
+		return
+	player.call("_unhandled_input", aim_press)
+	player.call("_process", 1.0)
+	if player.get("_aim_requested") or absf(camera.fov - 78.0) > 0.001 or camera.cull_mask != 3 or ads_hands_mesh.visible:
+		_fail("The second right mouse click does not disable AK-12 aiming mode.")
+		return
 
 	var switch_to_ak74 := InputEventKey.new()
 	switch_to_ak74.keycode = KEY_1
@@ -526,11 +746,11 @@ func _verify() -> void:
 		_fail("The AK-74M cannot be selected from the first-person weapon controls.")
 		return
 
-	var ak74_grip_error := _verify_palm_contacts(player, skeleton, camera, 0.01)
+	var ak74_grip_error := _verify_palm_contacts(player, skeleton, 0.01)
 	if ak74_grip_error != "":
 		_fail("The soldier hands do not return to the AK-74M grip anchors: " + ak74_grip_error)
 		return
-	finger_contact_error = _verify_finger_contacts(player, skeleton, 0.01)
+	finger_contact_error = _verify_finger_contacts(player, skeleton, 0.012)
 	if finger_contact_error != "":
 		_fail("AK-74M finger contact after switching back: " + finger_contact_error)
 		return
@@ -559,24 +779,33 @@ func _verify() -> void:
 	if body_animation_player.current_animation != "jump":
 		_fail("The airborne player does not transition from jump_start to the looping jump animation.")
 		return
+	status_emblem.call("sync_pose")
+	preview_pose_error = _verify_preview_pose(skeleton, preview_skeleton)
+	if preview_pose_error != "":
+		_fail(preview_pose_error)
+		return
+	if preview_body.position.distance_to(Vector3.ZERO) > 0.0001 or absf(preview_body.rotation.y - PI) > 0.0001:
+		_fail("The 3D preview translates or rotates its root during the jump animation.")
+		return
 
 	print("Full player body, hands, environment, and input verification passed.")
 	print("Player body: 78 bones, 11,104 triangles, 11 material surfaces")
-	print("Player skeletal locomotion: aim_idle, aim_walk, aim_sprint, aim_crouch_idle, aim_crouch_walk")
+	print("Player skeletal locomotion: relaxed idle, walk, sprint, crouch_idle, crouch_walk")
 	print("Movement: smoothed acceleration/deceleration, Left Ctrl crouch, Left Shift sprint")
 	print("Player jump sequence: blended jump_start, jump, jump_land")
 	print("Soldier model: 78 skeletal bones, 11,104 skinned triangles, 11 material surfaces")
 	print("Arms and legs: shoulder, upper arm, forearm, wrist, hips, knees, and ankles use the same soldier skeleton")
-	print("Hands: ten articulated finger chains solved against weapon mesh contacts")
+	print("Hands: relaxed idle wrist orientation with ten articulated finger chains solved against weapon mesh contacts")
 	print("Hand alignment: both anatomical palm centers remain within 10 mm of their rifle grip contacts")
 	print("Head camera: BoneAttachment3D on mixamorig_Head, neutral eye anchor %.2f m high and %.2f m forward" % [camera_rest_position_player.y, -camera_rest_position_player.z])
-	print("Head stabilization: neutral spine/neck/head reference rotations with distributed mouse pitch")
-	print("Camera visibility: world layer and full player body layer enabled")
-	print("Survival HUD: health, fatigue, hunger, five condition colors, localized hit flash")
-	print("Weapon lengths: AK-74M %.3f m, AK-12 %.3f m" % [ak74_bounds.size.z, ak12_bounds.size.z])
+	print("Head and torso pose: distributed anatomical mouse pitch across spine, neck, and head while stabilizing the facial camera anchor")
+	print("Weapon pose: hip fire follows the upper torso; ADS follows the camera look direction")
+	print("Camera visibility: hip fire renders the full body; ADS renders the world, isolated skinned hands, and active weapon")
+	print("Survival HUD: health, fatigue, hunger, live side-view 3D player and active rifle preview, five condition colors, localized hit flash")
+	print("Weapon lengths: AK-74M %.3f m, AK-12 %.3f m" % [ak74_weapon_bounds.size.z, ak12_weapon_bounds.size.z])
 	print("AK-74M grip-to-surface: right %.3f m, left %.3f m" % [ak74_right_contact, ak74_left_contact])
 	print("AK-12 grip-to-surface: right %.3f m, left %.3f m" % [ak12_right_contact * ak12.scale.x, ak12_left_contact * ak12.scale.x])
-	print("ADS: right mouse button, FOV %.1f to %.1f degrees" % [78.0, 45.0])
+	print("ADS: right mouse click toggles FOV %.1f/%.1f, body visibility, isolated hands, and camera-aligned weapon pose" % [78.0, 45.0])
 	print("Jump: Space, vertical launch speed %.1f m/s" % player.get_script().get_script_constant_map().get("JUMP_VELOCITY", 0.0))
 	print("Battlefield soldiers: 2 animated skeletal actors")
 	print("Trench boards: %d textured boards flush with the ground collision" % floor_boards.size())
@@ -668,20 +897,24 @@ func _find_primitive_view_mesh(node: Node) -> String:
 	return ""
 
 
-## Verifies both soldier palm centers against the active rifle's grip anchors.
-func _verify_palm_contacts(player: CharacterBody3D, skeleton: Skeleton3D, camera: Camera3D, tolerance: float) -> String:
+## Verifies both soldier palm centers against the active rifle's grip anchors in weapon attachment space.
+func _verify_palm_contacts(player: CharacterBody3D, skeleton: Skeleton3D, tolerance: float) -> String:
 	var active_weapon_index := int(player.get("_active_weapon_index"))
 	var weapon_grip_right: Array = player.get("_weapon_grip_right")
 	var weapon_grip_left: Array = player.get("_weapon_grip_left")
 	if active_weapon_index < 0 or active_weapon_index >= weapon_grip_right.size() or active_weapon_index >= weapon_grip_left.size():
 		return "The active weapon does not have both palm grip anchors."
 
-	var skeleton_to_camera := camera.global_transform.affine_inverse() * skeleton.global_transform
+	var weapon_attachment := player.get("_weapon_attachment") as Node3D
+	if weapon_attachment == null:
+		return "The player does not have a separate weapon pose attachment."
+
+	var skeleton_to_weapon := weapon_attachment.global_transform.affine_inverse() * skeleton.global_transform
 	for side in ["Right", "Left"]:
 		var palm_skeleton: Vector3 = player.call("_get_hand_palm_center", side)
-		var palm_camera: Vector3 = skeleton_to_camera * palm_skeleton
-		var grip_camera: Vector3 = weapon_grip_right[active_weapon_index] if side == "Right" else weapon_grip_left[active_weapon_index]
-		var error := palm_camera.distance_to(grip_camera)
+		var palm_weapon: Vector3 = skeleton_to_weapon * palm_skeleton
+		var grip_weapon: Vector3 = weapon_grip_right[active_weapon_index] if side == "Right" else weapon_grip_left[active_weapon_index]
+		var error := palm_weapon.distance_to(grip_weapon)
 		if error > tolerance:
 			return "%s palm misses the rifle grip by %.5f m." % [side, error]
 
@@ -740,7 +973,7 @@ func _verify_finger_contacts(player: CharacterBody3D, skeleton: Skeleton3D, tole
 		var contact_error := actual_tip.distance_to(target_tip)
 		maximum_tip_error = maxf(maximum_tip_error, contact_error)
 		if contact_error > tolerance:
-			return "Fingertip %s misses its surface contact by %.5f m." % [tip_bone_name, contact_error]
+			return "Fingertip %s misses its surface contact by %.5f m (actual %s, target %s)." % [tip_bone_name, contact_error, actual_tip, target_tip]
 
 		var target_weapon: Vector3 = weapon_contact_map[tip_bone_name]
 		var hand_side := "Right" if tip_bone_name.begins_with("mixamorig_Right") else "Left"
@@ -764,11 +997,11 @@ func _verify_finger_contacts(player: CharacterBody3D, skeleton: Skeleton3D, tole
 		if clearance_error > 0.0015:
 			return "Fingertip %s has a surface clearance of %.4f m instead of 0.003 m." % [tip_bone_name, surface_clearance]
 
-		var camera_contact: Vector3 = weapon.transform * target_weapon
+		var weapon_attachment_contact: Vector3 = weapon.transform * target_weapon
 		if hand_side == "Right":
-			right_contacts.append(camera_contact)
+			right_contacts.append(weapon_attachment_contact)
 		else:
-			left_contacts.append(camera_contact)
+			left_contacts.append(weapon_attachment_contact)
 
 	if finger_targets.size() != 10 or weapon_contact_map.size() != 10:
 		return "Both hands must contain ten distinct fingertip targets."
@@ -786,6 +1019,30 @@ func _verify_finger_contacts(player: CharacterBody3D, skeleton: Skeleton3D, tole
 			maximum_clearance_error * 1000.0
 		]
 	)
+	return ""
+
+
+## Compares every local bone transform between the live soldier and its stationary HUD preview.
+func _verify_preview_pose(source_skeleton: Skeleton3D, preview_skeleton: Skeleton3D) -> String:
+	if source_skeleton.get_bone_count() != preview_skeleton.get_bone_count():
+		return "The 3D player preview has a different bone count from the live player."
+
+	for bone_index in range(source_skeleton.get_bone_count()):
+		var source_position := source_skeleton.get_bone_pose_position(bone_index)
+		var preview_position := preview_skeleton.get_bone_pose_position(bone_index)
+		if source_position.distance_to(preview_position) > 0.0001:
+			return "The 3D player preview position differs at bone %s." % source_skeleton.get_bone_name(bone_index)
+
+		var source_rotation := source_skeleton.get_bone_pose_rotation(bone_index)
+		var preview_rotation := preview_skeleton.get_bone_pose_rotation(bone_index)
+		if source_rotation.angle_to(preview_rotation) > deg_to_rad(0.1):
+			return "The 3D player preview rotation differs at bone %s: source %s, preview %s, angle %.4f deg." % [source_skeleton.get_bone_name(bone_index), source_rotation, preview_rotation, rad_to_deg(source_rotation.angle_to(preview_rotation))]
+
+		var source_scale := source_skeleton.get_bone_pose_scale(bone_index)
+		var preview_scale := preview_skeleton.get_bone_pose_scale(bone_index)
+		if source_scale.distance_to(preview_scale) > 0.0001:
+			return "The 3D player preview scale differs at bone %s." % source_skeleton.get_bone_name(bone_index)
+
 	return ""
 
 

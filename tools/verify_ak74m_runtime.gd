@@ -1,9 +1,12 @@
 extends SceneTree
 
+
+## Schedules the rifle geometry, material, weapon attachment, and input verification.
 func _initialize() -> void:
 	call_deferred("_verify")
 
 
+## Validates both rifle meshes, materials, weapon pose attachment, authored lengths, and weapon-selection input.
 func _verify() -> void:
 	var battlefield_scene := load("res://scenes/battlefield.tscn") as PackedScene
 	if battlefield_scene == null:
@@ -27,10 +30,16 @@ func _verify() -> void:
 		quit(1)
 		return
 
-	var ak74 := camera.get_node_or_null("AK74M") as Node3D
-	var ak12 := camera.get_node_or_null("AK12") as Node3D
+	var weapon_attachment := player.get("_weapon_attachment") as Node3D
+	if weapon_attachment == null or weapon_attachment == camera:
+		push_error("The player does not have a separate weapon pose attachment.")
+		quit(1)
+		return
+
+	var ak74 := weapon_attachment.get_node_or_null("AK74M") as Node3D
+	var ak12 := weapon_attachment.get_node_or_null("AK12") as Node3D
 	if ak74 == null or ak12 == null:
-		push_error("Player camera does not contain both first-person weapon models.")
+		push_error("Weapon pose attachment does not contain both first-person weapon models.")
 		quit(1)
 		return
 
