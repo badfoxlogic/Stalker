@@ -1,0 +1,1244 @@
+extends CharacterBody3D
+
+const WALK_SPEED := 2.4
+const CROUCH_SPEED := 1.15
+const RUN_SPEED := 4.2
+const GROUND_ACCELERATION := 9.5
+const GROUND_DECELERATION := 6.5
+const JUMP_VELOCITY := 4.7
+const MOUSE_SENSITIVITY := 0.002
+const JOYPAD_LOOK_SPEED := 2.2
+const CAMERA_HEIGHT := 1.68
+const CROUCH_CAMERA_HEIGHT := 1.08
+const ANIMATION_TRANSITION_TIME := 0.22
+const HIP_FOV := 78.0
+const AIM_FOV := 45.0
+const AIM_TRANSITION_SPEED := 8.0
+const WEAPON_HIP_POSITION := Vector3(0.16, -0.12, -0.90)
+const AIM_WEAPON_POSITION := Vector3(-0.02, -0.09, -0.94)
+const PITCH_LIMIT := deg_to_rad(85.0)
+const WEAPON_AK74M := 0
+const WEAPON_AK12 := 1
+const AK12_SOURCE_CENTER := Vector3(-0.9679, 19.8356, -2.65265)
+const AK12_GRIP_RIGHT_SOURCE := Vector3(-1.0, 0.0, 5.0)
+const AK12_GRIP_LEFT_SOURCE := Vector3(-1.0, 28.0, -5.0)
+const PLAYER_BODY_SCENE_PATH := "res://assets/characters/soldier_bamen.glb"
+const PLAYER_BODY_SCALE := 0.90
+const HEAD_CAMERA_OFFSET := Vector3(0.0, 0.12, -0.22)
+const HEAD_LOOK_BONE_NAMES := [
+	"mixamorig_Spine",
+	"mixamorig_Spine1",
+	"mixamorig_Spine2",
+	"mixamorig_Neck",
+	"mixamorig_Head"
+]
+const HEAD_LOOK_BONE_WEIGHTS := [0.12, 0.18, 0.20, 0.28, 0.22]
+const FINGER_CCD_ITERATIONS := 8
+const THUMB_CCD_ITERATIONS := 12
+const FINGER_CONTACT_CLEARANCE := 0.003
+const WEAPON_HAND_CONTACT_CLEARANCE := 0.004
+const AK74M_GRIP_RIGHT := Vector3(0.0, -0.085, 0.19)
+const AK74M_GRIP_LEFT := Vector3(0.0, -0.03, -0.13)
+const RIGHT_ARM_CHAIN := [
+	"mixamorig_RightShoulder",
+	"mixamorig_RightArm",
+	"mixamorig_RightForeArm",
+	"mixamorig_RightHand"
+]
+const LEFT_ARM_CHAIN := [
+	"mixamorig_LeftShoulder",
+	"mixamorig_LeftArm",
+	"mixamorig_LeftForeArm",
+	"mixamorig_LeftHand"
+]
+const RIGHT_FINGER_CHAINS := [
+	["mixamorig_RightHandThumb1", "mixamorig_RightHandThumb2", "mixamorig_RightHandThumb3", "mixamorig_RightHandThumb4", "mixamorig_RightHandThumb4_end"],
+	["mixamorig_RightHandIndex1", "mixamorig_RightHandIndex2", "mixamorig_RightHandIndex3", "mixamorig_RightHandIndex4", "mixamorig_RightHandIndex4_end"],
+	["mixamorig_RightHandMiddle1", "mixamorig_RightHandMiddle2", "mixamorig_RightHandMiddle3", "mixamorig_RightHandMiddle4", "mixamorig_RightHandMiddle4_end"],
+	["mixamorig_RightHandRing1", "mixamorig_RightHandRing2", "mixamorig_RightHandRing3", "mixamorig_RightHandRing4", "mixamorig_RightHandRing4_end"],
+	["mixamorig_RightHandPinky1", "mixamorig_RightHandPinky2", "mixamorig_RightHandPinky3", "mixamorig_RightHandPinky4", "mixamorig_RightHandPinky4_end"]
+]
+const LEFT_FINGER_CHAINS := [
+	["mixamorig_LeftHandThumb1", "mixamorig_LeftHandThumb2", "mixamorig_LeftHandThumb3", "mixamorig_LeftHandThumb4", "mixamorig_LeftHandThumb4_end"],
+	["mixamorig_LeftHandIndex1", "mixamorig_LeftHandIndex2", "mixamorig_LeftHandIndex3", "mixamorig_LeftHandIndex4", "mixamorig_LeftHandIndex4_end"],
+	["mixamorig_LeftHandMiddle1", "mixamorig_LeftHandMiddle2", "mixamorig_LeftHandMiddle3", "mixamorig_LeftHandMiddle4", "mixamorig_LeftHandMiddle4_end"],
+	["mixamorig_LeftHandRing1", "mixamorig_LeftHandRing2", "mixamorig_LeftHandRing3", "mixamorig_LeftHandRing4", "mixamorig_LeftHandRing4_end"],
+	["mixamorig_LeftHandPinky1", "mixamorig_LeftHandPinky2", "mixamorig_LeftHandPinky3", "mixamorig_LeftHandPinky4", "mixamorig_LeftHandPinky4_end"]
+]
+const RIGHT_GRIP_MESHES := ["Handle_lowT__0", "Object_4"]
+const LEFT_GRIP_MESHES := ["Forend_lowT__0", "Object_4"]
+
+enum CharacterCondition {
+	NORMAL,
+	FEVER,
+	HYPOTHERMIA,
+	POISONED,
+	DEAD
+}
+
+var _camera: Camera3D
+var _head_camera_attachment: BoneAttachment3D
+var _camera_pitch := 0.0
+var _head_rest_position_player := Vector3.ZERO
+var _head_rest_rotations: Dictionary = {}
+var _crouch_blend := 0.0
+var _is_crouching := false
+var _is_sprinting := false
+var _collision_shape: CollisionShape3D
+var _collision_capsule: CapsuleShape3D
+var _discard_next_mouse_motion := true
+var _body_skeleton: Skeleton3D
+var _body_animation_player: AnimationPlayer
+var _body_mesh: MeshInstance3D
+var _head_bone_index := -1
+var _head_rest_local_basis := Basis.IDENTITY
+var _head_reference_ready := false
+var _weapon_models: Array[Node3D] = []
+var _weapon_base_scales: Array[float] = []
+var _weapon_base_rotations: Array[Quaternion] = []
+var _weapon_grip_right_local: Array[Vector3] = []
+var _weapon_grip_left_local: Array[Vector3] = []
+var _weapon_grip_right: Array[Vector3] = []
+var _weapon_grip_left: Array[Vector3] = []
+var _weapon_finger_targets: Array[Dictionary] = []
+var _finger_contact_targets: Dictionary = {}
+var _active_weapon_index := -1
+var _aim_requested := false
+var _aim_blend := 0.0
+var _jump_requested := false
+var _is_jumping := false
+var _has_left_ground := false
+var _is_landing := false
+var _pause_dialog_open := false
+var _pause_tree_requested := false
+var _pause_dialog_root: Control
+var _pause_dialog_title: Label
+var _pause_dialog_message: Label
+var _pause_dialog_confirm_button: Button
+var _pause_dialog_cancel_button: Button
+var _status_hud: CanvasLayer
+var _status_emblem: Control
+var _status_bars: Dictionary = {}
+var _status_values: Dictionary = {}
+var _health := 100.0
+var _fatigue := 100.0
+var _hunger := 100.0
+var _character_condition := CharacterCondition.NORMAL
+
+
+## Initializes the player collision, skeletal models, first-person equipment, status HUD, pause dialog, and mouse capture.
+func _ready() -> void:
+	process_priority = 100
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_ON
+	_build_collision()
+	_build_player_model()
+	_build_first_person_body()
+	_build_status_hud()
+	_build_pause_dialog()
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+
+## Creates the survival meters and the circular soldier condition emblem in the screen corners.
+func _build_status_hud() -> void:
+	_status_hud = CanvasLayer.new()
+	_status_hud.name = "StatusHUD"
+	_status_hud.layer = 20
+	add_child(_status_hud)
+
+	var locale := GameSettings.get_locale()
+	var status_panel := PanelContainer.new()
+	status_panel.name = "SurvivalMeters"
+	status_panel.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
+	status_panel.offset_left = 22.0
+	status_panel.offset_top = -158.0
+	status_panel.offset_right = 330.0
+	status_panel.offset_bottom = -22.0
+	status_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	var panel_style := StyleBoxFlat.new()
+	panel_style.bg_color = Color(0.018, 0.025, 0.023, 0.76)
+	panel_style.border_color = Color(0.30, 0.34, 0.29, 0.75)
+	panel_style.set_border_width_all(1)
+	panel_style.set_corner_radius_all(3)
+	panel_style.content_margin_left = 12.0
+	panel_style.content_margin_top = 9.0
+	panel_style.content_margin_right = 12.0
+	panel_style.content_margin_bottom = 9.0
+	status_panel.add_theme_stylebox_override("panel", panel_style)
+	_status_hud.add_child(status_panel)
+
+	var status_rows := VBoxContainer.new()
+	status_rows.add_theme_constant_override("separation", 5)
+	status_panel.add_child(status_rows)
+
+	_create_status_bar(
+		status_rows,
+		"health",
+		"ЗДОРОВЬЕ" if locale != "en" else "HEALTH",
+		Color(0.72, 0.20, 0.16, 1.0)
+	)
+	_create_status_bar(
+		status_rows,
+		"fatigue",
+		"УСТАЛОСТЬ" if locale != "en" else "FATIGUE",
+		Color(0.75, 0.58, 0.28, 1.0)
+	)
+	_create_status_bar(
+		status_rows,
+		"hunger",
+		"ГОЛОД" if locale != "en" else "HUNGER",
+		Color(0.60, 0.66, 0.39, 1.0)
+	)
+
+	var emblem_script := load("res://scripts/status_emblem.gd") as Script
+	if emblem_script == null:
+		push_error("Unable to load the character condition emblem.")
+		return
+
+	_status_emblem = emblem_script.new() as Control
+	_status_emblem.name = "CharacterConditionEmblem"
+	_status_emblem.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	_status_emblem.offset_left = -170.0
+	_status_emblem.offset_top = 18.0
+	_status_emblem.offset_right = -22.0
+	_status_emblem.offset_bottom = 166.0
+	_status_emblem.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_status_hud.add_child(_status_emblem)
+	_status_emblem.call("set_condition", _character_condition)
+	_refresh_survival_status()
+
+
+## Creates one localized survival meter with its current numeric value.
+func _create_status_bar(parent: VBoxContainer, key: String, label_text: String, fill_color: Color) -> void:
+	var heading := HBoxContainer.new()
+	heading.add_theme_constant_override("separation", 8)
+	parent.add_child(heading)
+
+	var title := Label.new()
+	title.text = label_text
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	title.add_theme_font_size_override("font_size", 12)
+	title.add_theme_color_override("font_color", Color(0.72, 0.75, 0.68, 1.0))
+	heading.add_child(title)
+
+	var value_label := Label.new()
+	value_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	value_label.add_theme_font_size_override("font_size", 12)
+	value_label.add_theme_color_override("font_color", Color(0.86, 0.87, 0.80, 1.0))
+	heading.add_child(value_label)
+
+	var meter := ProgressBar.new()
+	meter.custom_minimum_size = Vector2(278.0, 13.0)
+	meter.min_value = 0.0
+	meter.max_value = 100.0
+	meter.show_percentage = false
+	meter.mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	var background_style := StyleBoxFlat.new()
+	background_style.bg_color = Color(0.09, 0.11, 0.10, 0.94)
+	background_style.set_corner_radius_all(2)
+	meter.add_theme_stylebox_override("background", background_style)
+
+	var fill_style := StyleBoxFlat.new()
+	fill_style.bg_color = fill_color
+	fill_style.set_corner_radius_all(2)
+	meter.add_theme_stylebox_override("fill", fill_style)
+	parent.add_child(meter)
+
+	_status_bars[key] = meter
+	_status_values[key] = value_label
+
+
+## Refreshes survival meter fills and displayed point values.
+func _refresh_survival_status() -> void:
+	var values := {
+		"health": _health,
+		"fatigue": _fatigue,
+		"hunger": _hunger
+	}
+	for key in values:
+		if _status_bars.has(key):
+			(_status_bars[key] as ProgressBar).value = values[key]
+			(_status_values[key] as Label).text = "%d / 100" % roundi(values[key])
+
+
+## Sets health, fatigue, and hunger values and refreshes the visible survival meters.
+func set_survival_status(health: float, fatigue: float, hunger: float) -> void:
+	_health = clampf(health, 0.0, 100.0)
+	_fatigue = clampf(fatigue, 0.0, 100.0)
+	_hunger = clampf(hunger, 0.0, 100.0)
+	if _health <= 0.0:
+		set_character_condition(CharacterCondition.DEAD)
+	_refresh_survival_status()
+
+
+## Selects normal, fever, hypothermia, poison, or dead character status.
+func set_character_condition(condition: int) -> void:
+	if condition < CharacterCondition.NORMAL or condition > CharacterCondition.DEAD:
+		push_error("Unknown character condition: %d" % condition)
+		return
+
+	_character_condition = condition
+	if _status_emblem != null:
+		_status_emblem.call("set_condition", _character_condition)
+
+
+## Applies health damage and starts the localized radial hit flash at the supplied emblem position.
+func apply_damage(amount: float, hit_position: Vector2 = Vector2(0.5, 0.5)) -> void:
+	if amount <= 0.0 or _character_condition == CharacterCondition.DEAD:
+		return
+
+	_health = maxf(_health - amount, 0.0)
+	if _status_emblem != null:
+		_status_emblem.call("trigger_hit", hit_position)
+	if _health <= 0.0:
+		set_character_condition(CharacterCondition.DEAD)
+	_refresh_survival_status()
+
+
+## Creates the player collision capsule and stores its standing dimensions for crouch interpolation.
+func _build_collision() -> void:
+	_collision_shape = CollisionShape3D.new()
+	_collision_capsule = CapsuleShape3D.new()
+	_collision_capsule.radius = 0.32
+	_collision_capsule.height = 1.8
+	_collision_shape.shape = _collision_capsule
+	_collision_shape.position = Vector3(0.0, 0.9, 0.0)
+	add_child(_collision_shape)
+
+
+## Loads the rigged soldier body and configures its first-person animation state.
+func _build_player_model() -> void:
+	var body_scene := load(PLAYER_BODY_SCENE_PATH) as PackedScene
+	if body_scene == null:
+		push_error("Unable to load the player body model.")
+		return
+
+	var player_body := body_scene.instantiate() as Node3D
+	if player_body == null:
+		push_error("The player body scene does not have a Node3D root.")
+		return
+
+	player_body.name = "PlayerBody"
+	player_body.process_mode = Node.PROCESS_MODE_PAUSABLE
+	player_body.rotation.y = PI
+	player_body.scale = Vector3.ONE * PLAYER_BODY_SCALE
+	add_child(player_body)
+
+	_body_skeleton = player_body.get_node_or_null("BamenMilitarySoldier/BamenMilitarySoldierRig/Skeleton3D") as Skeleton3D
+	_body_animation_player = player_body.get_node_or_null("AnimationPlayer") as AnimationPlayer
+	_body_mesh = player_body.get_node_or_null("BamenMilitarySoldier/BamenMilitarySoldierRig/Skeleton3D/BamenMilitarySoldierMesh") as MeshInstance3D
+
+	if _body_skeleton == null:
+		push_error("The player body model does not contain its expected Skeleton3D node.")
+		return
+
+	if _body_animation_player == null:
+		push_error("The player body model does not contain its AnimationPlayer.")
+		return
+
+	if _body_mesh == null:
+		push_error("The player body model does not contain its skinned soldier mesh.")
+		return
+
+	_body_mesh.layers = 2
+	_head_bone_index = _body_skeleton.find_bone("mixamorig_Head")
+	if _head_bone_index < 0:
+		push_error("The player body skeleton is missing its head bone.")
+		return
+
+	for finger_chain in RIGHT_FINGER_CHAINS + LEFT_FINGER_CHAINS:
+		for bone_name in finger_chain:
+			if _body_skeleton.find_bone(bone_name) < 0:
+				push_error("The soldier body skeleton is missing finger bone: %s" % bone_name)
+				return
+
+	for animation_name in [
+		"aim_idle",
+		"aim_walk",
+		"aim_run",
+		"aim_crouch_idle",
+		"aim_crouch_walk",
+		"aim_sprint",
+		"jump"
+	]:
+		if _body_animation_player.has_animation(animation_name):
+			_body_animation_player.get_animation(animation_name).loop_mode = Animation.LOOP_LINEAR
+		else:
+			push_error("The player body animation is missing: %s" % animation_name)
+
+	for animation_name in ["jump_start", "jump_land"]:
+		if _body_animation_player.has_animation(animation_name):
+			_body_animation_player.get_animation(animation_name).loop_mode = Animation.LOOP_NONE
+		else:
+			push_error("The player body animation is missing: %s" % animation_name)
+
+	_body_animation_player.animation_finished.connect(_on_body_animation_finished)
+	_body_animation_player.play("aim_idle")
+	_body_animation_player.advance(0.0)
+	_body_skeleton.force_update_all_bone_transforms()
+	var player_basis := global_transform.basis.orthonormalized()
+	var head_world_transform := _body_skeleton.global_transform * _body_skeleton.get_bone_global_pose(_head_bone_index)
+	var head_world_basis := head_world_transform.basis.orthonormalized()
+	_head_rest_local_basis = player_basis.inverse() * head_world_basis
+	_head_rest_position_player = player_basis.inverse() * (head_world_transform.origin - global_position)
+
+	_head_rest_rotations.clear()
+	for bone_name in HEAD_LOOK_BONE_NAMES:
+		var bone_index := _body_skeleton.find_bone(bone_name)
+		if bone_index >= 0:
+			_head_rest_rotations[bone_name] = _body_skeleton.get_bone_pose_rotation(bone_index)
+	_head_reference_ready = true
+
+
+## Stabilizes the spine and head against locomotion animation, then applies the requested camera pitch.
+func _update_look_skeleton() -> void:
+	if _body_skeleton == null or not _head_reference_ready:
+		return
+
+	if _body_animation_player != null and _body_animation_player.is_playing():
+		_body_animation_player.advance(0.0)
+	_body_skeleton.force_update_all_bone_transforms()
+
+	for bone_index in range(HEAD_LOOK_BONE_NAMES.size()):
+		var bone_name: String = HEAD_LOOK_BONE_NAMES[bone_index]
+		var skeleton_bone_index := _body_skeleton.find_bone(bone_name)
+		if skeleton_bone_index < 0:
+			push_error("The player body skeleton is missing look bone: %s" % bone_name)
+			continue
+
+		if not _head_rest_rotations.has(bone_name):
+			push_error("The player head stabilization pose is missing bone: %s" % bone_name)
+			continue
+
+		var base_rotation: Quaternion = _head_rest_rotations[bone_name]
+		var pitch_weight: float = HEAD_LOOK_BONE_WEIGHTS[bone_index]
+		var look_rotation := Quaternion(Vector3.RIGHT, -_camera_pitch * pitch_weight)
+		_body_skeleton.set_bone_pose_rotation(skeleton_bone_index, base_rotation * look_rotation)
+
+	_body_skeleton.force_update_all_bone_transforms()
+
+
+## Keeps the camera attached to the animated head bone while stabilizing its position against locomotion bob.
+func _update_first_person_camera_pose() -> void:
+	if _camera == null or _head_camera_attachment == null or not _head_reference_ready:
+		return
+
+	var player_basis := global_transform.basis.orthonormalized()
+	var crouch_offset := Vector3(0.0, CROUCH_CAMERA_HEIGHT - CAMERA_HEIGHT, 0.0) * _crouch_blend
+	var head_offset_basis := (
+		_head_camera_attachment.global_transform.basis.orthonormalized()
+		* _head_rest_local_basis.inverse()
+	)
+	var head_camera_offset := head_offset_basis * HEAD_CAMERA_OFFSET
+	var camera_position := (
+		global_position
+		+ player_basis * (_head_rest_position_player + crouch_offset)
+		+ head_camera_offset
+	)
+	var camera_basis := player_basis * Basis(Vector3.RIGHT, _camera_pitch)
+	_camera.global_transform = Transform3D(camera_basis.orthonormalized(), camera_position)
+
+
+## Creates the first-person camera on the real head bone and attaches the weapon and arm view models.
+func _build_first_person_body() -> void:
+	_head_camera_attachment = BoneAttachment3D.new()
+	_head_camera_attachment.name = "FirstPersonHeadAttachment"
+	_head_camera_attachment.bone_name = "mixamorig_Head"
+	_body_skeleton.add_child(_head_camera_attachment)
+
+	_camera = Camera3D.new()
+	_camera.name = "FirstPersonCamera"
+	_camera.current = true
+	_camera.fov = HIP_FOV
+	_camera.near = 0.015
+	_camera.cull_mask = 3
+	_camera.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_ON
+	_head_camera_attachment.add_child(_camera)
+	_update_first_person_camera_pose()
+
+	_build_arms_and_rifle()
+
+
+## Loads the rifles and prepares their grip anchors for the soldier's skinned hands.
+func _build_arms_and_rifle() -> void:
+	var ak74_scene := load("res://assets/weapons/ak74m_fjh_geometry.glb") as PackedScene
+	var ak74_material := load("res://assets/weapons/ak74m_material.tres") as StandardMaterial3D
+	var ak12_scene := load("res://assets/weapons/ak12_momsboxtv_baked.glb") as PackedScene
+
+	if ak74_scene == null:
+		push_error("Unable to load the AK-74M view model.")
+		return
+
+	if ak74_material == null:
+		push_error("Unable to load the AK-74M PBR material.")
+		return
+
+	var ak74_root := ak74_scene.instantiate() as Node3D
+	ak74_root.name = "AK74M"
+	ak74_root.position = WEAPON_HIP_POSITION
+	ak74_root.rotation = Vector3(0.02, 0.05, 0.0)
+	ak74_root.scale = Vector3.ONE
+	_camera.add_child(ak74_root)
+	_apply_weapon_material(ak74_root, ak74_material)
+	_weapon_models.append(ak74_root)
+	_weapon_base_scales.append(ak74_root.scale.x)
+	_weapon_base_rotations.append(Quaternion(ak74_root.transform.basis.orthonormalized()))
+	_weapon_grip_right_local.append(AK74M_GRIP_RIGHT)
+	_weapon_grip_left_local.append(AK74M_GRIP_LEFT)
+	_weapon_grip_right.append(Vector3.ZERO)
+	_weapon_grip_left.append(Vector3.ZERO)
+
+	if ak12_scene == null:
+		push_error("Unable to load the AK-12 view model.")
+	else:
+		var ak12_root := Node3D.new()
+		ak12_root.name = "AK12"
+		ak12_root.position = WEAPON_HIP_POSITION
+		ak12_root.quaternion = Quaternion(Vector3.FORWARD, PI) * Quaternion(Vector3.UP, 0.05) * Quaternion(Vector3.RIGHT, -PI * 0.5)
+		ak12_root.scale = Vector3.ONE * 0.011
+
+		var ak12_geometry := ak12_scene.instantiate() as Node3D
+		ak12_geometry.name = "Geometry"
+		ak12_geometry.position = -AK12_SOURCE_CENTER
+		ak12_root.add_child(ak12_geometry)
+
+		var ak12_body_material := _make_vertex_color_material(0.58, 0.68)
+		var ak12_detail_material := _make_vertex_color_material(0.68, 0.52)
+		var ak12_body_mesh := ak12_geometry.get_node_or_null("Object_4") as MeshInstance3D
+		var ak12_detail_mesh := ak12_geometry.get_node_or_null("Object_6") as MeshInstance3D
+
+		if ak12_body_mesh == null or ak12_detail_mesh == null:
+			push_error("The AK-12 model does not contain its expected mesh nodes.")
+			ak12_root.queue_free()
+		else:
+			ak12_body_mesh.material_override = ak12_body_material
+			ak12_detail_mesh.material_override = ak12_detail_material
+			_camera.add_child(ak12_root)
+			_weapon_models.append(ak12_root)
+			_weapon_base_scales.append(ak12_root.scale.x)
+			_weapon_base_rotations.append(Quaternion(ak12_root.transform.basis.orthonormalized()))
+
+			var ak12_right_local: Vector3 = ak12_geometry.transform * AK12_GRIP_RIGHT_SOURCE
+			var ak12_left_local: Vector3 = ak12_geometry.transform * AK12_GRIP_LEFT_SOURCE
+			_weapon_grip_right_local.append(ak12_right_local)
+			_weapon_grip_left_local.append(ak12_left_local)
+			_weapon_grip_right.append(Vector3.ZERO)
+			_weapon_grip_left.append(Vector3.ZERO)
+
+	if _weapon_models.size() > 0:
+		_resolve_weapon_grip_points()
+		_build_weapon_finger_contacts()
+		_switch_weapon(WEAPON_AK74M)
+
+
+
+## Updates gamepad look, aiming, rifle transforms, and animated hand contacts while gameplay is active.
+func _process(delta: float) -> void:
+	if get_tree().paused or _pause_dialog_open:
+		return
+
+	var joypad_look := Vector2(
+		Input.get_axis("player_look_left", "player_look_right"),
+		Input.get_axis("player_look_up", "player_look_down")
+	)
+	if joypad_look.length_squared() > 0.0001:
+		rotate_y(-joypad_look.x * JOYPAD_LOOK_SPEED * delta)
+		_camera_pitch = clampf(_camera_pitch - joypad_look.y * JOYPAD_LOOK_SPEED * delta, -PITCH_LIMIT, PITCH_LIMIT)
+
+	var aim_target := 1.0 if _aim_requested else 0.0
+	_aim_blend = move_toward(_aim_blend, aim_target, delta * AIM_TRANSITION_SPEED)
+	_update_look_skeleton()
+	_update_first_person_camera_pose()
+	_camera.fov = lerpf(HIP_FOV, AIM_FOV, _aim_blend)
+	_update_weapon_pose()
+
+
+## Fits the active rifle to the animated soldier palms and solves the shoulder, elbow, wrist, and finger contacts.
+func _update_weapon_pose() -> void:
+	if _active_weapon_index < 0:
+		return
+
+	_body_skeleton.force_update_all_bone_transforms()
+	_fit_weapon_to_character_hands(_active_weapon_index)
+	_update_finger_contact_pose()
+
+
+## Places each rifle's rear grip at the right palm and solves the left arm toward its forward support grip.
+func _fit_weapon_to_character_hands(weapon_index: int) -> void:
+	if _body_skeleton == null or _camera == null:
+		return
+
+	var skeleton_to_camera := _camera.global_transform.affine_inverse() * _body_skeleton.global_transform
+	var right_palm_camera: Vector3 = skeleton_to_camera * _get_hand_palm_center("Right")
+	var right_grip_local := _weapon_grip_right_local[weapon_index]
+	var base_scale := _weapon_base_scales[weapon_index]
+	var weapon_basis := Basis(_weapon_base_rotations[weapon_index]).scaled(Vector3.ONE * base_scale)
+	var weapon_origin := right_palm_camera - weapon_basis * right_grip_local
+	var weapon := _weapon_models[weapon_index]
+	weapon.transform = Transform3D(weapon_basis, weapon_origin)
+
+	_weapon_grip_right[weapon_index] = weapon.transform * right_grip_local
+	_weapon_grip_left[weapon_index] = weapon.transform * _weapon_grip_left_local[weapon_index]
+	_solve_character_arm_ik(weapon_index, skeleton_to_camera)
+
+
+## Returns the average position of the five proximal finger bones in the soldier skeleton space.
+func _get_hand_palm_center(side: String) -> Vector3:
+	var finger_chains: Array = RIGHT_FINGER_CHAINS if side == "Right" else LEFT_FINGER_CHAINS
+	var palm_center := Vector3.ZERO
+
+	for finger_chain in finger_chains:
+		var bone_index := _body_skeleton.find_bone(finger_chain[0])
+		if bone_index < 0:
+			push_error("The %s hand is missing a proximal finger bone: %s" % [side, finger_chain[0]])
+			continue
+		palm_center += _body_skeleton.get_bone_global_pose(bone_index).origin
+
+	return palm_center / float(finger_chains.size())
+
+
+## Rotates the soldier shoulder, upper arm, and forearm chains until both palms reach the weapon grips.
+func _solve_character_arm_ik(weapon_index: int, skeleton_to_camera: Transform3D) -> void:
+	var camera_to_skeleton := skeleton_to_camera.affine_inverse()
+	var right_target: Vector3 = camera_to_skeleton * _weapon_grip_right[weapon_index]
+	var left_target: Vector3 = camera_to_skeleton * _weapon_grip_left[weapon_index]
+
+	for iteration in range(2):
+		_solve_arm_to_palm("Right", right_target, RIGHT_ARM_CHAIN)
+		_solve_arm_to_palm("Left", left_target, LEFT_ARM_CHAIN)
+
+
+## Solves one anatomical arm chain while accounting for the wrist-to-palm offset in its current animation.
+func _solve_arm_to_palm(side: String, target_palm: Vector3, arm_chain: Array) -> void:
+	var hand_bone_name := "mixamorig_%sHand" % side
+	var hand_index := _body_skeleton.find_bone(hand_bone_name)
+	if hand_index < 0:
+		push_error("The soldier arm chain is missing its hand bone: %s" % hand_bone_name)
+		return
+
+	for iteration in range(3):
+		_body_skeleton.force_update_all_bone_transforms()
+		var hand_pose := _body_skeleton.get_bone_global_pose(hand_index)
+		var palm_offset := _get_hand_palm_center(side) - hand_pose.origin
+		var wrist_target := target_palm - palm_offset
+		_solve_skeleton_chain(_body_skeleton, arm_chain, wrist_target, 10)
+
+
+## Resolves the weapon's right and left grip anchors against the actual imported rifle surfaces.
+func _resolve_weapon_grip_points() -> void:
+	for index in range(_weapon_models.size()):
+		var weapon := _weapon_models[index]
+		var right_surface := _find_closest_mesh_surface_point(
+			weapon,
+			weapon,
+			RIGHT_GRIP_MESHES[index],
+			_weapon_grip_right_local[index]
+		)
+		var left_surface := _find_closest_mesh_surface_point(
+			weapon,
+			weapon,
+			LEFT_GRIP_MESHES[index],
+			_weapon_grip_left_local[index]
+		)
+
+		if right_surface.is_empty() or left_surface.is_empty():
+			push_error("Unable to resolve both palm contacts for weapon: %s" % weapon.name)
+			continue
+
+		var local_clearance := WEAPON_HAND_CONTACT_CLEARANCE / _weapon_base_scales[index]
+		_weapon_grip_right_local[index] = right_surface.point + right_surface.normal * local_clearance
+		_weapon_grip_left_local[index] = left_surface.point + left_surface.normal * local_clearance
+
+
+## Builds ten fingertip targets on the grip and support-hand surfaces of every rifle.
+func _build_weapon_finger_contacts() -> void:
+	_weapon_finger_targets.clear()
+
+	for weapon_index in range(_weapon_models.size()):
+		_body_animation_player.play("aim_idle")
+		_body_animation_player.advance(0.0)
+		_body_skeleton.force_update_all_bone_transforms()
+		_fit_weapon_to_character_hands(weapon_index)
+
+		var weapon := _weapon_models[weapon_index]
+		var finger_targets: Dictionary = {}
+		var skeleton_to_camera := _camera.global_transform.affine_inverse() * _body_skeleton.global_transform
+
+		for side_index in range(2):
+			var finger_chains: Array = RIGHT_FINGER_CHAINS if side_index == 0 else LEFT_FINGER_CHAINS
+			var mesh_name: String = RIGHT_GRIP_MESHES[weapon_index] if side_index == 0 else LEFT_GRIP_MESHES[weapon_index]
+
+			for finger_chain in finger_chains:
+				var tip_bone_name: String = finger_chain[-1]
+				var tip_bone_index := _body_skeleton.find_bone(tip_bone_name)
+				if tip_bone_index < 0:
+					push_error("The soldier hand is missing a fingertip bone: %s" % tip_bone_name)
+					continue
+
+				var tip_pose := _body_skeleton.get_bone_global_pose(tip_bone_index)
+				var query_camera: Vector3 = skeleton_to_camera * tip_pose.origin
+				var query_weapon: Vector3 = weapon.global_transform.affine_inverse() * _camera.global_transform * query_camera
+				var surface := _find_closest_mesh_surface_point(weapon, weapon, mesh_name, query_weapon)
+				if surface.is_empty():
+					push_error("Unable to resolve %s contact on %s." % [tip_bone_name, weapon.name])
+					continue
+
+				var local_clearance := FINGER_CONTACT_CLEARANCE / _weapon_base_scales[weapon_index]
+				finger_targets[tip_bone_name] = surface.point + surface.normal * local_clearance
+
+		_weapon_finger_targets.append(finger_targets)
+
+	_body_animation_player.play("aim_idle")
+	_body_animation_player.advance(0.0)
+	_body_skeleton.force_update_all_bone_transforms()
+
+
+## Rotates each soldier finger chain so its fingertip reaches the selected rifle surface contact.
+func _update_finger_contact_pose() -> void:
+	if _body_skeleton == null or _active_weapon_index < 0:
+		return
+	if _active_weapon_index >= _weapon_finger_targets.size():
+		return
+
+	var weapon := _weapon_models[_active_weapon_index]
+	var finger_targets: Dictionary = _weapon_finger_targets[_active_weapon_index]
+	var skeleton_inverse := _body_skeleton.global_transform.affine_inverse()
+	_finger_contact_targets.clear()
+
+	for finger_chain in RIGHT_FINGER_CHAINS + LEFT_FINGER_CHAINS:
+		var tip_bone_name: String = finger_chain[-1]
+		if not finger_targets.has(tip_bone_name):
+			continue
+
+		var target_world: Vector3 = weapon.global_transform * finger_targets[tip_bone_name]
+		var target_skeleton: Vector3 = skeleton_inverse * target_world
+		var iterations := THUMB_CCD_ITERATIONS if "Thumb" in tip_bone_name else FINGER_CCD_ITERATIONS
+		_solve_skeleton_chain(_body_skeleton, finger_chain, target_skeleton, iterations)
+		_finger_contact_targets[tip_bone_name] = target_skeleton
+
+	_body_skeleton.force_update_all_bone_transforms()
+
+
+## Uses shortest-arc cyclic coordinate descent to align a skeletal chain while preserving orthonormal bone transforms.
+func _solve_skeleton_chain(skeleton: Skeleton3D, bone_chain: Array, target: Vector3, iterations: int) -> void:
+	var tip_index := skeleton.find_bone(bone_chain[-1])
+	if tip_index < 0:
+		push_error("Skeletal chain tip bone is missing: %s" % bone_chain[-1])
+		return
+
+	for iteration in range(iterations):
+		for joint_offset in range(bone_chain.size() - 2, -1, -1):
+			var joint_index := skeleton.find_bone(bone_chain[joint_offset])
+			if joint_index < 0:
+				push_error("Skeletal chain joint is missing: %s" % bone_chain[joint_offset])
+				return
+
+			var joint_pose := skeleton.get_bone_global_pose(joint_index)
+			var tip_pose := skeleton.get_bone_global_pose(tip_index)
+			var to_tip := tip_pose.origin - joint_pose.origin
+			var to_target := target - joint_pose.origin
+			if not to_tip.is_finite() or not to_target.is_finite():
+				return
+			if to_tip.length_squared() <= 0.000001 or to_target.length_squared() <= 0.000001:
+				continue
+
+			var rotation_delta := Quaternion(to_tip.normalized(), to_target.normalized())
+			var joint_basis := joint_pose.basis.orthonormalized()
+			joint_pose.basis = (Basis(rotation_delta) * joint_basis).orthonormalized()
+			skeleton.set_bone_global_pose(joint_index, joint_pose)
+			skeleton.force_update_all_bone_transforms()
+
+
+
+## Finds the closest triangle point and its outward normal in a reference node's coordinate space.
+func _find_closest_mesh_surface_point(root_node: Node3D, reference: Node3D, mesh_name: String, target: Vector3) -> Dictionary:
+	var best_distance := INF
+	var best_point := Vector3.ZERO
+	var best_normal := Vector3.UP
+	var reference_inverse := reference.global_transform.affine_inverse()
+
+	for mesh_instance in _collect_mesh_instances(root_node):
+		if mesh_name != "" and mesh_instance.name != mesh_name:
+			continue
+		if mesh_instance.mesh == null:
+			continue
+
+		var mesh_transform := reference_inverse * mesh_instance.global_transform
+		for surface_index in range(mesh_instance.mesh.get_surface_count()):
+			var arrays := mesh_instance.mesh.surface_get_arrays(surface_index)
+			var vertices := arrays[Mesh.ARRAY_VERTEX] as PackedVector3Array
+			var indices := arrays[Mesh.ARRAY_INDEX] as PackedInt32Array
+			var triangle_count := indices.size() / 3 if not indices.is_empty() else vertices.size() / 3
+
+			for triangle_index in range(triangle_count):
+				var vertex_index_a := indices[triangle_index * 3] if not indices.is_empty() else triangle_index * 3
+				var vertex_index_b := indices[triangle_index * 3 + 1] if not indices.is_empty() else triangle_index * 3 + 1
+				var vertex_index_c := indices[triangle_index * 3 + 2] if not indices.is_empty() else triangle_index * 3 + 2
+				var point_a: Vector3 = mesh_transform * vertices[vertex_index_a]
+				var point_b: Vector3 = mesh_transform * vertices[vertex_index_b]
+				var point_c: Vector3 = mesh_transform * vertices[vertex_index_c]
+				var closest_point := _closest_point_on_triangle(target, point_a, point_b, point_c)
+				var distance := closest_point.distance_to(target)
+
+				if distance < best_distance:
+					var normal := (point_b - point_a).cross(point_c - point_a).normalized()
+					if normal.dot(target - closest_point) < 0.0:
+						normal = -normal
+					best_distance = distance
+					best_point = closest_point
+					best_normal = normal
+
+	if is_inf(best_distance):
+		return {}
+
+	return {
+		"point": best_point,
+		"normal": best_normal,
+		"distance": best_distance
+	}
+
+
+## Merges the bounds of a named mesh after transforming it into the reference coordinate space.
+func _get_mesh_bounds_in_space(root_node: Node3D, reference: Node3D, mesh_name: String) -> AABB:
+	var result := AABB()
+	var initialized := false
+	var reference_inverse := reference.global_transform.affine_inverse()
+
+	for mesh_instance in _collect_mesh_instances(root_node):
+		if mesh_instance.name != mesh_name:
+			continue
+
+		var mesh_transform := reference_inverse * mesh_instance.global_transform
+		var bounds: AABB = mesh_transform * mesh_instance.get_aabb()
+		if initialized:
+			result = result.merge(bounds)
+		else:
+			result = bounds
+			initialized = true
+
+	if not initialized:
+		push_error("Unable to find grip mesh bounds for: %s" % mesh_name)
+	return result
+
+
+## Returns the closest point on a triangle to an arbitrary point.
+func _closest_point_on_triangle(point: Vector3, a: Vector3, b: Vector3, c: Vector3) -> Vector3:
+	var ab := b - a
+	var ac := c - a
+	var ap := point - a
+	var d1 := ab.dot(ap)
+	var d2 := ac.dot(ap)
+	if d1 <= 0.0 and d2 <= 0.0:
+		return a
+
+	var bp := point - b
+	var d3 := ab.dot(bp)
+	var d4 := ac.dot(bp)
+	if d3 >= 0.0 and d4 <= d3:
+		return b
+
+	var vc := d1 * d4 - d3 * d2
+	if vc <= 0.0 and d1 >= 0.0 and d3 <= 0.0:
+		return a + ab * (d1 / (d1 - d3))
+
+	var cp := point - c
+	var d5 := ab.dot(cp)
+	var d6 := ac.dot(cp)
+	if d6 >= 0.0 and d5 <= d6:
+		return c
+
+	var vb := d5 * d2 - d1 * d6
+	if vb <= 0.0 and d2 >= 0.0 and d6 <= 0.0:
+		return a + ac * (d2 / (d2 - d6))
+
+	var va := d3 * d6 - d5 * d4
+	if va <= 0.0 and (d4 - d3) >= 0.0 and (d5 - d6) >= 0.0:
+		var w := (d4 - d3) / ((d4 - d3) + (d5 - d6))
+		return b + (c - b) * w
+
+	var inverse := 1.0 / (va + vb + vc)
+	return a + ab * (vb * inverse) + ac * (vc * inverse)
+
+
+## Collects all mesh instances below a model root.
+func _collect_mesh_instances(node: Node) -> Array[MeshInstance3D]:
+	var result: Array[MeshInstance3D] = []
+	if node is MeshInstance3D:
+		result.append(node as MeshInstance3D)
+	for child in node.get_children():
+		result.append_array(_collect_mesh_instances(child))
+	return result
+
+
+## Builds an orthonormal grip frame from the hand-to-hand axis and a reference up direction.
+func _make_grip_frame(direction: Vector3, reference_up: Vector3) -> Basis:
+	var forward := direction.normalized()
+	var up := reference_up - forward * reference_up.dot(forward)
+
+	if up.length_squared() <= 0.000001:
+		push_error("The first-person grip up direction is parallel to the hand alignment axis.")
+		return Basis()
+
+	up = up.normalized()
+	var right := forward.cross(up).normalized()
+	up = right.cross(forward).normalized()
+	return Basis(right, up, -forward)
+
+
+## Applies the AK-74M PBR material to every mesh in the imported weapon hierarchy.
+func _apply_weapon_material(node: Node, material: StandardMaterial3D) -> void:
+	if node is MeshInstance3D:
+		(node as MeshInstance3D).material_override = material
+
+	for child in node.get_children():
+		_apply_weapon_material(child, material)
+
+
+## Creates a PBR material that uses the imported AK-12 vertex colors as its albedo.
+func _make_vertex_color_material(metallic: float, roughness: float) -> StandardMaterial3D:
+	var material := StandardMaterial3D.new()
+	material.albedo_color = Color.WHITE
+	material.vertex_color_use_as_albedo = true
+	material.metallic = metallic
+	material.roughness = roughness
+	material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	return material
+
+
+## Shows the requested rifle and aligns the soldier's animated hands to its grip surfaces.
+func _switch_weapon(weapon_index: int) -> void:
+	if weapon_index < 0 or weapon_index >= _weapon_models.size():
+		push_error("Requested weapon slot is not available: %d" % weapon_index)
+		return
+
+	for index in range(_weapon_models.size()):
+		_weapon_models[index].visible = index == weapon_index
+
+	_active_weapon_index = weapon_index
+	_update_weapon_pose()
+
+
+## Applies mouse delta to the player yaw and the skeletal head pitch.
+func _apply_mouse_look(relative: Vector2) -> void:
+	rotate_y(-relative.x * MOUSE_SENSITIVITY)
+	_camera_pitch = clampf(_camera_pitch - relative.y * MOUSE_SENSITIVITY, -PITCH_LIMIT, PITCH_LIMIT)
+
+
+## Reads mouse, keyboard, and gamepad actions for camera movement, aiming, weapons, jumping, pause, and cursor capture.
+func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo:
+		var key_event := event as InputEventKey
+		if key_event.keycode == KEY_ESCAPE or key_event.physical_keycode == KEY_ESCAPE:
+			_toggle_pause_dialog()
+			get_viewport().set_input_as_handled()
+			return
+
+	if _pause_dialog_open:
+		if event is InputEventKey and event.pressed and not event.echo:
+			var key_event := event as InputEventKey
+			if key_event.keycode == KEY_ENTER or key_event.keycode == KEY_KP_ENTER:
+				var focused_control := get_viewport().gui_get_focus_owner()
+				if focused_control is Button:
+					(focused_control as Button).pressed.emit()
+				get_viewport().set_input_as_handled()
+		return
+
+	if event is InputEventMouseMotion:
+		if _discard_next_mouse_motion:
+			_discard_next_mouse_motion = false
+		elif Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+			_apply_mouse_look((event as InputEventMouseMotion).relative)
+
+	if event is InputEventMouseButton:
+		var mouse_button := event as InputEventMouseButton
+		if mouse_button.button_index == MOUSE_BUTTON_LEFT and mouse_button.pressed:
+			_discard_next_mouse_motion = true
+			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+	if event.is_action_pressed("player_aim"):
+		_aim_requested = true
+	elif event.is_action_released("player_aim"):
+		_aim_requested = false
+
+	if event.is_action_pressed("player_weapon_1"):
+		_switch_weapon(WEAPON_AK74M)
+	elif event.is_action_pressed("player_weapon_2"):
+		_switch_weapon(WEAPON_AK12)
+
+	if event.is_action_pressed("player_jump"):
+		_jump_requested = true
+
+
+## Blends idle, walking, sprinting, crouched, takeoff, airborne, and landing animations.
+func _update_player_animation(delta: float = 1.0 / 60.0) -> void:
+	if _body_animation_player == null or _is_landing:
+		return
+
+	if _is_jumping:
+		if _has_left_ground and _body_animation_player.current_animation == "jump_start":
+			if _body_animation_player.current_animation_position >= 0.28:
+				_body_animation_player.play("jump", 0.18)
+		return
+
+	var horizontal_speed := Vector2(velocity.x, velocity.z).length()
+	var animation_name := "aim_idle"
+
+	if _is_crouching:
+		animation_name = "aim_crouch_walk" if horizontal_speed > 0.12 else "aim_crouch_idle"
+	elif horizontal_speed > 0.12:
+		animation_name = "aim_sprint" if _is_sprinting else "aim_walk"
+
+	if _body_animation_player.current_animation != animation_name:
+		_body_animation_player.play(animation_name, ANIMATION_TRANSITION_TIME)
+
+	var target_speed_scale := 1.0
+	if animation_name == "aim_walk":
+		target_speed_scale = clampf(horizontal_speed / WALK_SPEED, 0.75, 1.5)
+	elif animation_name == "aim_sprint":
+		target_speed_scale = clampf(horizontal_speed / RUN_SPEED, 0.8, 1.35)
+	elif animation_name == "aim_crouch_walk":
+		target_speed_scale = clampf(horizontal_speed / CROUCH_SPEED, 0.75, 1.3)
+
+	_body_animation_player.speed_scale = move_toward(
+		_body_animation_player.speed_scale,
+		target_speed_scale,
+		delta * 3.5
+	)
+
+
+## Returns the body to locomotion animation after the one-shot landing clip finishes.
+func _on_body_animation_finished(animation_name: StringName) -> void:
+	if animation_name == "jump_land":
+		_is_landing = false
+		_update_player_animation()
+
+
+## Creates the modal pause and return-to-menu confirmation layer above the first-person view.
+func _build_pause_dialog() -> void:
+	var canvas := CanvasLayer.new()
+	canvas.name = "PauseDialogLayer"
+	canvas.layer = 100
+	canvas.process_mode = Node.PROCESS_MODE_ALWAYS
+	add_child(canvas)
+
+	_pause_dialog_root = Control.new()
+	_pause_dialog_root.name = "PauseDialog"
+	_pause_dialog_root.process_mode = Node.PROCESS_MODE_ALWAYS
+	_pause_dialog_root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_pause_dialog_root.mouse_filter = Control.MOUSE_FILTER_STOP
+	_pause_dialog_root.hide()
+	canvas.add_child(_pause_dialog_root)
+
+	var dimmer := ColorRect.new()
+	dimmer.color = Color(0.0, 0.0, 0.0, 0.78)
+	dimmer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	dimmer.mouse_filter = Control.MOUSE_FILTER_STOP
+	_pause_dialog_root.add_child(dimmer)
+
+	var center := CenterContainer.new()
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_pause_dialog_root.add_child(center)
+
+	var panel := PanelContainer.new()
+	panel.custom_minimum_size = Vector2(560, 280)
+	var panel_style := StyleBoxFlat.new()
+	panel_style.bg_color = Color(0.055, 0.068, 0.058, 0.99)
+	panel_style.border_color = Color(0.48, 0.34, 0.16, 1.0)
+	panel_style.set_border_width_all(1)
+	panel_style.set_corner_radius_all(3)
+	panel_style.content_margin_left = 38.0
+	panel_style.content_margin_top = 34.0
+	panel_style.content_margin_right = 38.0
+	panel_style.content_margin_bottom = 34.0
+	panel.add_theme_stylebox_override("panel", panel_style)
+	center.add_child(panel)
+
+	var content := VBoxContainer.new()
+	content.alignment = BoxContainer.ALIGNMENT_CENTER
+	content.add_theme_constant_override("separation", 22)
+	panel.add_child(content)
+
+	_pause_dialog_title = Label.new()
+	_pause_dialog_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_pause_dialog_title.add_theme_font_size_override("font_size", 32)
+	_pause_dialog_title.add_theme_color_override("font_color", Color(0.86, 0.78, 0.61, 1.0))
+	content.add_child(_pause_dialog_title)
+
+	_pause_dialog_message = Label.new()
+	_pause_dialog_message.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_pause_dialog_message.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_pause_dialog_message.add_theme_font_size_override("font_size", 19)
+	_pause_dialog_message.add_theme_color_override("font_color", Color(0.75, 0.78, 0.70, 1.0))
+	content.add_child(_pause_dialog_message)
+
+	var buttons := HBoxContainer.new()
+	buttons.alignment = BoxContainer.ALIGNMENT_CENTER
+	buttons.add_theme_constant_override("separation", 16)
+	content.add_child(buttons)
+
+	_pause_dialog_confirm_button = _create_pause_dialog_button("", _confirm_return_to_main_menu)
+	_pause_dialog_confirm_button.custom_minimum_size = Vector2(230, 54)
+	buttons.add_child(_pause_dialog_confirm_button)
+
+	_pause_dialog_cancel_button = _create_pause_dialog_button("", _close_pause_dialog)
+	_pause_dialog_cancel_button.custom_minimum_size = Vector2(230, 54)
+	buttons.add_child(_pause_dialog_cancel_button)
+
+
+## Creates a styled, keyboard-focusable pause dialog button connected to the supplied action.
+func _create_pause_dialog_button(label_text: String, callback: Callable) -> Button:
+	var button := Button.new()
+	button.text = label_text
+	button.custom_minimum_size = Vector2(230, 54)
+	button.focus_mode = Control.FOCUS_ALL
+	button.add_theme_font_size_override("font_size", 18)
+
+	var normal_style := StyleBoxFlat.new()
+	normal_style.bg_color = Color(0.11, 0.145, 0.125, 0.96)
+	normal_style.border_color = Color(0.25, 0.32, 0.26, 1.0)
+	normal_style.set_border_width_all(1)
+	normal_style.set_corner_radius_all(3)
+
+	var hover_style := normal_style.duplicate() as StyleBoxFlat
+	hover_style.bg_color = Color(0.17, 0.22, 0.18, 1.0)
+
+	button.add_theme_stylebox_override("normal", normal_style)
+	button.add_theme_stylebox_override("hover", hover_style)
+	button.add_theme_color_override("font_color", Color(0.79, 0.82, 0.74, 1.0))
+	button.add_theme_color_override("font_hover_color", Color(0.94, 0.95, 0.89, 1.0))
+	button.pressed.connect(callback)
+	return button
+
+
+## Opens or closes the pause dialog and pauses only an offline single-player session.
+func _toggle_pause_dialog() -> void:
+	if _pause_dialog_open:
+		_close_pause_dialog()
+	else:
+		_open_pause_dialog(_is_network_game())
+
+
+## Returns whether the current scene is attached to an active non-offline multiplayer peer.
+func _is_network_game() -> bool:
+	var peer := multiplayer.multiplayer_peer
+	return peer != null and not peer is OfflineMultiplayerPeer
+
+
+## Shows the localized return-to-menu confirmation and pauses offline gameplay.
+func _open_pause_dialog(network_game: bool) -> void:
+	_pause_dialog_open = true
+	_pause_tree_requested = not network_game
+	_aim_requested = false
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+
+	var locale := GameSettings.get_locale()
+	if locale == "en":
+		_pause_dialog_title.text = "PAUSED" if not network_game else "LEAVE MULTIPLAYER GAME?"
+		_pause_dialog_message.text = (
+			"Game paused. Return to the main menu?"
+			if not network_game
+			else "The session will continue for other players. Return to the main menu?"
+		)
+		_pause_dialog_confirm_button.text = "RETURN TO MENU"
+		_pause_dialog_cancel_button.text = "CONTINUE"
+	else:
+		_pause_dialog_title.text = "ПАУЗА" if not network_game else "ВЫХОД ИЗ СЕТЕВОЙ ИГРЫ"
+		_pause_dialog_message.text = (
+			"Игра приостановлена. Вернуться в главное меню?"
+			if not network_game
+			else "Игра продолжится для остальных игроков. Вернуться в главное меню?"
+		)
+		_pause_dialog_confirm_button.text = "В ГЛАВНОЕ МЕНЮ"
+		_pause_dialog_cancel_button.text = "ПРОДОЛЖИТЬ"
+
+	_pause_dialog_root.show()
+	_pause_dialog_cancel_button.grab_focus()
+	if _pause_tree_requested:
+		get_tree().paused = true
+
+
+## Closes the pause dialog, resumes offline gameplay, and restores mouse capture.
+func _close_pause_dialog() -> void:
+	_pause_dialog_root.hide()
+	_pause_dialog_open = false
+	if _pause_tree_requested:
+		get_tree().paused = false
+	_pause_tree_requested = false
+	_discard_next_mouse_motion = true
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+
+## Leaves the current multiplayer session and loads the main menu after confirmation.
+func _confirm_return_to_main_menu() -> void:
+	_pause_dialog_root.hide()
+	_pause_dialog_open = false
+	get_tree().paused = false
+	_pause_tree_requested = false
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+
+	if _is_network_game():
+		multiplayer.multiplayer_peer = null
+
+	var error := get_tree().change_scene_to_file("res://scenes/main_menu.tscn")
+	if error != OK:
+		push_error("Unable to return to the main menu: %s" % error_string(error))
+
+
+## Applies smoothed movement, crouch dimensions, gravity, jumping, and locomotion animation.
+func _physics_process(delta: float) -> void:
+	if get_tree().paused or _pause_dialog_open:
+		return
+
+	_is_crouching = Input.is_action_pressed("player_crouch")
+	_is_sprinting = Input.is_action_pressed("player_sprint") and not _is_crouching
+	_crouch_blend = move_toward(_crouch_blend, 1.0 if _is_crouching else 0.0, delta * 5.0)
+
+	var crouch_height := lerpf(1.8, 1.18, _crouch_blend)
+	_collision_capsule.height = crouch_height
+	_collision_shape.position.y = crouch_height * 0.5
+
+	var input_direction := Vector2(
+		Input.get_axis("player_move_left", "player_move_right"),
+		Input.get_axis("player_move_back", "player_move_forward")
+	).limit_length(1.0)
+
+	var forward := -global_transform.basis.z
+	var right := global_transform.basis.x
+	var move_direction := (right * input_direction.x + forward * input_direction.y).normalized()
+	var move_speed := CROUCH_SPEED if _is_crouching else RUN_SPEED if _is_sprinting else WALK_SPEED
+	var target_velocity := move_direction * move_speed
+	var horizontal_velocity := Vector2(velocity.x, velocity.z)
+	var target_horizontal_velocity := Vector2(target_velocity.x, target_velocity.z)
+	var acceleration := GROUND_ACCELERATION if move_direction.length_squared() > 0.0001 else GROUND_DECELERATION
+	horizontal_velocity = horizontal_velocity.move_toward(target_horizontal_velocity, acceleration * delta)
+	velocity.x = horizontal_velocity.x
+	velocity.z = horizontal_velocity.y
+
+	var grounded_before_move := is_on_floor()
+	if _jump_requested and grounded_before_move:
+		velocity.y = JUMP_VELOCITY
+		_is_jumping = true
+		_has_left_ground = false
+		_is_landing = false
+		_body_animation_player.play("jump_start", 0.12)
+	_jump_requested = false
+
+	if not grounded_before_move:
+		velocity.y -= float(ProjectSettings.get_setting("physics/3d/default_gravity")) * delta
+	elif not _is_jumping:
+		velocity.y = 0.0
+
+	move_and_slide()
+
+	if _is_jumping:
+		if not is_on_floor():
+			_has_left_ground = true
+		elif _has_left_ground:
+			_is_jumping = false
+			_has_left_ground = false
+			_is_landing = true
+			_body_animation_player.play("jump_land", 0.16)
+
+	_update_player_animation(delta)

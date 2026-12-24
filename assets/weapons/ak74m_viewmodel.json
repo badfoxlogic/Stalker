@@ -1,0 +1,36 @@
+{
+  "id": "ak74m",
+  "name": "AK-74M",
+  "author": "FJH",
+  "license": "CC-BY-4.0",
+  "source": "https://sketchfab.com/3d-models/ak-74m-assault-rifle-9084c3bae8224d338103997bc3101480",
+  "source_repository": "https://github.com/nclamvn/duong-ve-sai-gon-public",
+  "asset_length_m": 0.943,
+  "model_axis": {
+    "forward": "-Z",
+    "up": "+Y"
+  },
+  "anchors": {
+    "muzzle": [0.0, 0.0, -0.471],
+    "eject": [0.025, 0.015, 0.03],
+    "grip_right": [0.0, -0.085, 0.19],
+    "grip_left": [0.0, -0.03, -0.13],
+    "sight": [0.0, 0.05, -0.2],
+    "magazine": [0.0, -0.107, 0.022]
+  },
+  "parts": {
+    "magazine": "Magazine_lowT__0",
+    "bolt": "Shutter_lowT__0",
+    "bolt_travel_m": 0.07
+  },
+  "first_person": {
+    "scale": 0.62,
+    "hip_position": [0.12, -0.1, -0.3],
+    "hip_rotation_radians": [0.02, 0.05, 0.0],
+    "ads_position": [0.0, -0.031, -0.28],
+    "ads_rotation_radians": [0.0, 0.0, 0.0],
+    "sprint_position": [0.12, -0.16, -0.26],
+    "sprint_rotation_radians": [-0.35, 0.5, 0.2],
+    "sight_distance_m": 0.34
+  }
+}

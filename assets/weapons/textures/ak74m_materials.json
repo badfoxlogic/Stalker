@@ -1,0 +1,46 @@
+[
+  {
+    "name": "Scene_-_Root",
+    "baseColorFactor": [
+      1,
+      1,
+      1,
+      1
+    ],
+    "metallicFactor": 1,
+    "roughnessFactor": 1,
+    "alphaMode": "OPAQUE",
+    "doubleSided": true,
+    "textures": {
+      "baseColor": {
+        "name": "",
+        "role": "basecolor",
+        "file": "res://assets/weapons/textures/ak74m_basecolor_1.png",
+        "width": 2048,
+        "height": 2048
+      },
+      "normal": {
+        "name": "",
+        "role": "normal",
+        "file": "res://assets/weapons/textures/ak74m_normal_2.png",
+        "width": 2048,
+        "height": 2048
+      },
+      "metallicRoughness": {
+        "name": "",
+        "role": "metallic_roughness",
+        "file": "res://assets/weapons/textures/ak74m_metallic_roughness_3.png",
+        "width": 2048,
+        "height": 2048
+      },
+      "occlusion": {
+        "name": "",
+        "role": "metallic_roughness",
+        "file": "res://assets/weapons/textures/ak74m_metallic_roughness_3.png",
+        "width": 2048,
+        "height": 2048
+      },
+      "emissive": null
+    }
+  }
+]

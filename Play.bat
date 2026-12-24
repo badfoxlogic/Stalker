@@ -1,0 +1,9 @@
+@echo off
+set "GODOT=C:\FILES\TOOLS\Godot_4.8\Godot_v4.8-stable_win64.exe"
+if not exist "%GODOT%" (
+    echo Godot 4.8 was not found at:
+    echo %GODOT%
+    pause
+    exit /b 1
+)
+"%GODOT%" --path "%~dp0."
