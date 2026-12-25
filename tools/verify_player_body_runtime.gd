@@ -744,6 +744,7 @@ func _verify() -> void:
 	switch_to_ak74.keycode = KEY_1
 	switch_to_ak74.pressed = true
 	player.call("_unhandled_input", switch_to_ak74)
+	await process_frame
 	if player.get("_active_weapon_index") != 0 or not ak74.visible or ak12.visible:
 		_fail("The AK-74M cannot be selected from the first-person weapon controls.")
 		return
@@ -815,7 +816,7 @@ func _verify() -> void:
 	quit(0)
 
 
-## Merges mesh bounds after transforming each view-model surface into world space.
+## Merges imported weapon mesh bounds in world space, excluding runtime muzzle effects.
 func _get_hierarchy_world_bounds(node: Node3D) -> AABB:
 	var result := AABB()
 	var first := true
@@ -829,7 +830,7 @@ func _get_hierarchy_world_bounds(node: Node3D) -> AABB:
 	return result
 
 
-## Merges mesh bounds after transforming a model hierarchy into a reference node's coordinate space.
+## Merges imported weapon mesh bounds in a reference coordinate space, excluding runtime muzzle effects.
 func _get_hierarchy_bounds_in_space(node: Node3D, reference: Node3D) -> AABB:
 	var result := AABB()
 	var initialized := false
@@ -874,9 +875,11 @@ func _count_triangles(mesh: Mesh) -> int:
 	return triangle_count
 
 
-## Collects all mesh instances below a node for world-space geometry measurements.
+## Collects imported geometry meshes while excluding the runtime muzzle effect hierarchy.
 func _collect_mesh_instances(node: Node) -> Array[MeshInstance3D]:
 	var result: Array[MeshInstance3D] = []
+	if node.name == "MuzzleFlash":
+		return result
 	if node is MeshInstance3D:
 		result.append(node as MeshInstance3D)
 	for child in node.get_children():

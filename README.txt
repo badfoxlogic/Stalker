@@ -97,7 +97,7 @@ Weapon handling:
 - Single, burst, and automatic fire use different spread growth and recovery behavior. A burst stops when the magazine is empty.
 - Camera-origin hitscan shots resolve against world geometry and soldier hitboxes. Soldier head hits deal three times the weapon's base damage; torso and pelvis hits use base damage.
 - Confirmed hits display damage feedback above the target and a localized hit confirmation on the player HUD. Neutralized soldiers stop their animation and no longer accept damage.
-- Muzzle effects, firing audio, enemy AI, and ragdoll death physics are not connected yet.
+- Both first-person rifles play a shared generated shot sound and render barrel-attached emissive muzzle flashes with 55 ms light pulses. Enemy AI and ragdoll death physics are not connected yet.
 Menu keyboard controls:
 - Up/Down arrows move focus through menu buttons and settings controls.
 - Enter activates the focused button or opens the focused parameter selector.
@@ -131,6 +131,7 @@ Project structure:
 - Play.bat — launches the main menu and trench gameplay flow using the Mobile renderer.
 - PlayCity.bat — launches the standalone Pripyat city scene using the Mobile renderer.
 - PlayGame.bat — launches the original main menu and trench gameplay flow using the Mobile renderer.
+- assets/audio/ak_rifle_shot.wav — generated mono 44.1 kHz, 16-bit PCM first-person rifle shot sound.
 - assets/fonts/RobotoCondensed.ttf — bundled Latin and Cyrillic interface font (SIL Open Font License 1.1).
 - assets/ui/flag_ru.svg and assets/ui/flag_en.svg — language selection flags.
 - tools/verify_audio_output_warning.gd — headless verification of the missing-audio warning, both splash screens, and the one-time startup flow across menu reloads.

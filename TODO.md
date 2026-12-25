@@ -8,3 +8,6 @@
 
 ## Startup and scene flow
 - [x] Launch the project through the main menu and verify the Start button switches the active scene to the battlefield with the player body, head camera, survival HUD, weapon HUD, AK-74M, and AK-12 initialized.
+
+## Weapon fire feedback
+- [x] Attach a timed emissive muzzle flash and light pulse to the imported AK-74M and AK-12 muzzle positions, play the rifle shot audio on every fired round, and verify both weapons through deterministic runtime checks.

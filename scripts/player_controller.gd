@@ -1,5 +1,8 @@
 extends CharacterBody3D
 
+## Emitted when the active weapon requests its shot audio and muzzle feedback.
+signal weapon_fire_feedback_requested(weapon_index: int)
+
 const WALK_SPEED := 2.4
 const CROUCH_SPEED := 1.15
 const RUN_SPEED := 4.2
@@ -20,6 +23,9 @@ const WEAPON_STARTING_RESERVE_AMMO := 120
 const WEAPON_RELOAD_DURATION := [2.2, 2.35]
 const WEAPON_BASE_DAMAGE := [34.0, 32.0]
 const WEAPON_HITSCAN_DISTANCE := 250.0
+const WEAPON_MUZZLE_FLASH_DURATION := 0.055
+const WEAPON_MUZZLE_FLASH_LIGHT_ENERGY := 3.2
+const WEAPON_FIRE_AUDIO_PATH := "res://assets/audio/ak_rifle_shot.wav"
 const BURST_SHOT_COUNT := 3
 const HIPFIRE_BASE_SPREAD := deg_to_rad(0.55)
 const ADS_BASE_SPREAD := deg_to_rad(0.08)
@@ -45,6 +51,8 @@ const PITCH_LIMIT := deg_to_rad(85.0)
 const WEAPON_AK74M := 0
 const WEAPON_AK12 := 1
 const AK12_SOURCE_CENTER := Vector3(-0.9679, 19.8356, -2.65265)
+const AK74M_MUZZLE_POSITION := Vector3(0.0, 0.0, -0.471)
+const AK12_MUZZLE_FORWARD_AXIS := Vector3.UP
 const AK12_GRIP_RIGHT_SOURCE := Vector3(-1.0, 0.0, 5.0)
 const AK12_GRIP_LEFT_SOURCE := Vector3(-1.0, 28.0, -5.0)
 const PLAYER_BODY_SCENE_PATH := "res://assets/characters/soldier_bamen.glb"
@@ -131,6 +139,10 @@ var _player_body: Node3D
 var _head_bone_index := -1
 var _head_reference_ready := false
 var _weapon_models: Array[Node3D] = []
+var _weapon_muzzle_flashes: Array[Node3D] = []
+var _weapon_muzzle_lights: Array[OmniLight3D] = []
+var _weapon_muzzle_flash_remaining: Array[float] = []
+var _weapon_fire_audio: AudioStreamPlayer
 var _weapon_base_scales: Array[float] = []
 var _weapon_base_rotations: Array[Quaternion] = []
 var _weapon_grip_right_local: Array[Vector3] = []
@@ -770,6 +782,7 @@ func _build_first_person_body() -> void:
 	_camera.cull_mask = 3
 	_camera.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_ON
 	_head_camera_attachment.add_child(_camera)
+	_build_weapon_audio()
 
 	_weapon_attachment = Node3D.new()
 	_weapon_attachment.name = "WeaponPoseAttachment"
@@ -803,6 +816,10 @@ func _build_arms_and_rifle() -> void:
 	_weapon_attachment.add_child(ak74_root)
 	_apply_weapon_material(ak74_root, ak74_material)
 	_weapon_models.append(ak74_root)
+	var ak74_muzzle_flash := _create_weapon_muzzle_flash(ak74_root, AK74M_MUZZLE_POSITION, Vector3.FORWARD)
+	_weapon_muzzle_flashes.append(ak74_muzzle_flash)
+	_weapon_muzzle_lights.append(ak74_muzzle_flash.get_node("FlashLight") as OmniLight3D)
+	_weapon_muzzle_flash_remaining.append(0.0)
 	_weapon_base_scales.append(ak74_root.scale.x)
 	_weapon_base_rotations.append(Quaternion(ak74_root.transform.basis.orthonormalized()))
 	_weapon_grip_right_local.append(AK74M_GRIP_RIGHT)
@@ -837,6 +854,12 @@ func _build_arms_and_rifle() -> void:
 			ak12_detail_mesh.material_override = ak12_detail_material
 			_weapon_attachment.add_child(ak12_root)
 			_weapon_models.append(ak12_root)
+			var ak12_body_bounds := ak12_body_mesh.mesh.get_aabb()
+			var ak12_muzzle_position := ak12_geometry.position + Vector3(ak12_body_bounds.get_center().x, ak12_body_bounds.end.y, ak12_body_bounds.get_center().z)
+			var ak12_muzzle_flash := _create_weapon_muzzle_flash(ak12_root, ak12_muzzle_position, AK12_MUZZLE_FORWARD_AXIS)
+			_weapon_muzzle_flashes.append(ak12_muzzle_flash)
+			_weapon_muzzle_lights.append(ak12_muzzle_flash.get_node("FlashLight") as OmniLight3D)
+			_weapon_muzzle_flash_remaining.append(0.0)
 			_weapon_base_scales.append(ak12_root.scale.x)
 			_weapon_base_rotations.append(Quaternion(ak12_root.transform.basis.orthonormalized()))
 
@@ -852,6 +875,111 @@ func _build_arms_and_rifle() -> void:
 		_build_weapon_finger_contacts()
 		_switch_weapon(WEAPON_AK74M)
 
+
+
+## Loads the shared first-person rifle shot stream and creates its polyphonic playback node.
+func _build_weapon_audio() -> void:
+	var fire_stream := load(WEAPON_FIRE_AUDIO_PATH) as AudioStreamWAV
+	if fire_stream == null:
+		push_error("Unable to load the first-person weapon fire sound: %s" % WEAPON_FIRE_AUDIO_PATH)
+		return
+
+	_weapon_fire_audio = AudioStreamPlayer.new()
+	_weapon_fire_audio.name = "WeaponFireAudio"
+	_weapon_fire_audio.stream = fire_stream
+	_weapon_fire_audio.volume_db = -7.0
+	_weapon_fire_audio.max_polyphony = 4
+	add_child(_weapon_fire_audio)
+
+
+## Creates an emissive muzzle cone and a short-range light in the weapon model local coordinate system.
+func _create_weapon_muzzle_flash(parent: Node3D, muzzle_position: Vector3, barrel_forward: Vector3) -> Node3D:
+	var flash_root := Node3D.new()
+	flash_root.name = "MuzzleFlash"
+	flash_root.position = muzzle_position
+	flash_root.quaternion = Quaternion(Vector3.UP, barrel_forward.normalized())
+	flash_root.scale = Vector3.ONE / parent.scale
+
+	var outer_flash := MeshInstance3D.new()
+	outer_flash.name = "OuterFlash"
+	var outer_mesh := CylinderMesh.new()
+	outer_mesh.top_radius = 0.0
+	outer_mesh.bottom_radius = 0.022
+	outer_mesh.height = 0.11
+	outer_mesh.radial_segments = 8
+	outer_flash.mesh = outer_mesh
+	outer_flash.position = Vector3.UP * 0.055
+	outer_flash.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var outer_material := StandardMaterial3D.new()
+	outer_material.albedo_color = Color(1.0, 0.24, 0.045, 0.94)
+	outer_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	outer_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	outer_material.emission_enabled = true
+	outer_material.emission = Color(1.0, 0.20, 0.025)
+	outer_material.emission_energy_multiplier = 2.8
+	outer_flash.material_override = outer_material
+	flash_root.add_child(outer_flash)
+
+	var inner_flash := MeshInstance3D.new()
+	inner_flash.name = "InnerFlash"
+	var inner_mesh := CylinderMesh.new()
+	inner_mesh.top_radius = 0.0
+	inner_mesh.bottom_radius = 0.010
+	inner_mesh.height = 0.064
+	inner_mesh.radial_segments = 8
+	inner_flash.mesh = inner_mesh
+	inner_flash.position = Vector3.UP * 0.032
+	inner_flash.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var inner_material := StandardMaterial3D.new()
+	inner_material.albedo_color = Color(1.0, 0.78, 0.36, 0.98)
+	inner_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	inner_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	inner_material.emission_enabled = true
+	inner_material.emission = Color(1.0, 0.58, 0.16)
+	inner_material.emission_energy_multiplier = 4.2
+	inner_flash.material_override = inner_material
+	flash_root.add_child(inner_flash)
+
+	var flash_light := OmniLight3D.new()
+	flash_light.name = "FlashLight"
+	flash_light.light_color = Color(1.0, 0.48, 0.20)
+	flash_light.light_energy = WEAPON_MUZZLE_FLASH_LIGHT_ENERGY
+	flash_light.omni_range = 2.2
+	flash_light.shadow_enabled = false
+	flash_root.add_child(flash_light)
+	parent.add_child(flash_root)
+	flash_root.visible = false
+	return flash_root
+
+
+## Plays the active weapon report and starts its muzzle flash and illumination timer.
+func _play_weapon_fire_feedback() -> void:
+	if _active_weapon_index < 0 or _active_weapon_index >= _weapon_muzzle_flashes.size():
+		push_error("The active weapon has no muzzle flash attachment: %d" % _active_weapon_index)
+		return
+	if _weapon_fire_audio == null:
+		push_error("The first-person weapon fire audio player is not initialized.")
+		return
+
+	weapon_fire_feedback_requested.emit(_active_weapon_index)
+	_weapon_fire_audio.pitch_scale = 1.0 if _active_weapon_index == WEAPON_AK74M else 1.035
+	_weapon_fire_audio.play()
+	_weapon_muzzle_flashes[_active_weapon_index].visible = true
+	_weapon_muzzle_lights[_active_weapon_index].visible = true
+	_weapon_muzzle_lights[_active_weapon_index].light_energy = WEAPON_MUZZLE_FLASH_LIGHT_ENERGY
+	_weapon_muzzle_flash_remaining[_active_weapon_index] = WEAPON_MUZZLE_FLASH_DURATION
+
+
+## Advances each active muzzle flash and disables its light when the flash duration expires.
+func _update_muzzle_flash(delta: float) -> void:
+	for weapon_index in range(_weapon_muzzle_flashes.size()):
+		var remaining := maxf(_weapon_muzzle_flash_remaining[weapon_index] - delta, 0.0)
+		_weapon_muzzle_flash_remaining[weapon_index] = remaining
+		if remaining <= 0.0:
+			_weapon_muzzle_flashes[weapon_index].visible = false
+			_weapon_muzzle_lights[weapon_index].visible = false
+		else:
+			_weapon_muzzle_lights[weapon_index].light_energy = WEAPON_MUZZLE_FLASH_LIGHT_ENERGY * remaining / WEAPON_MUZZLE_FLASH_DURATION
 
 
 ## Updates gamepad look, aiming, rifle transforms, and animated hand contacts while gameplay is active.
@@ -870,6 +998,7 @@ func _process(delta: float) -> void:
 	_fire_cooldown = maxf(_fire_cooldown - delta, 0.0)
 	_update_weapon_reload(delta)
 	_update_weapon_firing(delta)
+	_update_muzzle_flash(delta)
 	_update_hit_feedback(delta)
 	_recoil_pitch = move_toward(_recoil_pitch, 0.0, RECOIL_RECOVERY_SPEED * delta)
 	_crosshair_bloom = move_toward(_crosshair_bloom, 0.0, CROSSHAIR_BLOOM_RECOVERY * delta)
@@ -950,6 +1079,7 @@ func _fire_weapon_round(burst_index: int = 0) -> bool:
 
 	_weapon_magazine_ammo[_active_weapon_index] -= 1
 	_refresh_ammunition_hud()
+	_play_weapon_fire_feedback()
 
 	var shot_spread := lerpf(HIPFIRE_BASE_SPREAD, ADS_BASE_SPREAD, _aim_blend)
 	match _fire_mode:

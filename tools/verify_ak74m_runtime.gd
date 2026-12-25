@@ -157,9 +157,11 @@ func _verify() -> void:
 	quit(0)
 
 
-## Collects mesh instances from an imported weapon hierarchy.
+## Collects imported weapon geometry while excluding the runtime muzzle effect hierarchy.
 func _collect_mesh_instances(node: Node) -> Array[MeshInstance3D]:
 	var result: Array[MeshInstance3D] = []
+	if node.name == "MuzzleFlash":
+		return result
 	if node is MeshInstance3D:
 		result.append(node as MeshInstance3D)
 	for child in node.get_children():
