@@ -70,7 +70,7 @@ func _verify() -> void:
 	if camera.get_parent() != head_attachment or head_attachment.get_parent() != skeleton:
 		_fail("The active first-person camera is not attached to the player's head bone.")
 		return
-	if head_attachment.bone_name != "mixamorig_Head" or camera.cull_mask != 3 or not camera.current:
+	if head_attachment.bone_name != "bip01_head" or camera.cull_mask != 3 or not camera.current:
 		_fail("The active camera does not render the world and full player body from the head attachment.")
 		return
 	if weapon_models.size() != 2:
@@ -93,7 +93,7 @@ func _verify() -> void:
 		return
 
 	var player_body := player.get_node_or_null("PlayerBody") as Node3D
-	var body_mesh := player_body.get_node_or_null("BamenMilitarySoldier/BamenMilitarySoldierRig/Skeleton3D/BamenMilitarySoldierMesh") as MeshInstance3D if player_body != null else null
+	var body_mesh := player_body.get_node_or_null("StalkerArmature/Skeleton3D/StalkerBodyMesh") as MeshInstance3D if player_body != null else null
 	if body_mesh == null or not body_mesh.visible or body_mesh.layers != 2:
 		_fail("The complete skinned player body is not enabled on its world-visible camera layer.")
 		return
@@ -107,7 +107,7 @@ func _verify() -> void:
 	print("Main menu gameplay transition verification passed.")
 	print("Startup: main menu is the active project scene.")
 	print("Start action: opens the active battlefield scene.")
-	print("Player: 78-bone body, live mixamorig_Head camera, survival HUD, and weapon HUD.")
+	print("Player: 47-bone BIP01 body, head-anchored camera, survival HUD, and weapon HUD.")
 	print("Weapons: AK-74M selected and visible; AK-12 initialized and hidden.")
 	print("Camera: full player body visible in hip fire; ADS hands remain hidden.")
 	quit(0)

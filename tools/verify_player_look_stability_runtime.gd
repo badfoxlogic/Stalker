@@ -1,11 +1,11 @@
 extends SceneTree
 
 const LOOK_BONES: Array[String] = [
-	"mixamorig_Spine",
-	"mixamorig_Spine1",
-	"mixamorig_Spine2",
-	"mixamorig_Neck",
-	"mixamorig_Head"
+	"bip01_spine",
+	"bip01_spine1",
+	"bip01_spine2",
+	"bip01_neck",
+	"bip01_head"
 ]
 const LOOK_ANIMATIONS: Array[String] = [
 	"idle",
@@ -64,8 +64,8 @@ func _verify() -> void:
 			_fail("The player animation library is missing its look test clip: %s." % animation_name)
 			return
 
-		animation_player.play(animation_name, 0.0)
-		animation_player.seek(0.35, true)
+		player.call("_play_body_animation", animation_name, 0.0)
+		player.call("_seek_body_animations", 0.35, true)
 		player.set("_recoil_pitch", 0.0)
 		player.set("_camera_pitch", 0.0)
 		player.call("_update_look_skeleton")

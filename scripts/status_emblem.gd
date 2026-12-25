@@ -8,7 +8,7 @@ enum Condition {
 	DEAD
 }
 
-const PLAYER_BODY_SCENE_PATH := "res://assets/characters/soldier_bamen.glb"
+const PLAYER_BODY_SCENE_PATH := "res://assets/characters/freeskarhero.glb"
 const PLAYER_BODY_SCALE := 0.90
 const PREVIEW_VIEWPORT_SIZE := Vector2i(320, 320)
 
@@ -92,7 +92,7 @@ func _create_preview_viewport() -> void:
 	preview_world.add_child(fill_light)
 
 
-## Instantiates the stationary side-view soldier and binds it to the live player's skeleton pose.
+## Instantiates the stationary STALKER hero preview and binds it to the live BIP01 skeleton pose.
 func set_source_skeleton(source_skeleton: Skeleton3D) -> void:
 	if source_skeleton == null:
 		push_error("The player pose preview requires the live player skeleton.")
@@ -101,17 +101,17 @@ func set_source_skeleton(source_skeleton: Skeleton3D) -> void:
 	_source_skeleton = source_skeleton
 	var body_scene := load(PLAYER_BODY_SCENE_PATH) as PackedScene
 	if body_scene == null:
-		push_error("Unable to load the soldier model for the player pose preview.")
+		push_error("Unable to load the STALKER hero model for the player pose preview.")
 		return
 
 	_preview_body = body_scene.instantiate() as Node3D
 	if _preview_body == null:
-		push_error("The player pose preview scene does not have a Node3D root.")
+		push_error("The STALKER hero preview scene does not have a Node3D root.")
 		return
 
 	_preview_body.name = "PlayerPosePreview"
 	_preview_body.position = Vector3.ZERO
-	_preview_body.rotation.y = PI
+	_preview_body.rotation.y = 0.0
 	_preview_body.scale = Vector3.ONE * PLAYER_BODY_SCALE
 	_preview_body.process_mode = Node.PROCESS_MODE_DISABLED
 
@@ -121,19 +121,28 @@ func set_source_skeleton(source_skeleton: Skeleton3D) -> void:
 		return
 
 	preview_viewport.get_node("PreviewWorld").add_child(_preview_body)
-	_preview_skeleton = _preview_body.get_node_or_null("BamenMilitarySoldier/BamenMilitarySoldierRig/Skeleton3D") as Skeleton3D
+	_preview_skeleton = _preview_body.get_node_or_null("StalkerArmature/Skeleton3D") as Skeleton3D
 	if _preview_skeleton == null:
-		push_error("The preview soldier model does not contain its expected Skeleton3D node.")
+		push_error("The STALKER hero preview does not contain its expected Skeleton3D node.")
 		return
 
 	var preview_animation_player := _preview_body.get_node_or_null("AnimationPlayer") as AnimationPlayer
-	if preview_animation_player != null:
-		preview_animation_player.stop()
-		preview_animation_player.active = false
-
-	if _preview_skeleton.get_bone_count() != _source_skeleton.get_bone_count():
-		push_error("The player pose preview skeleton does not match the live player skeleton.")
+	if preview_animation_player == null:
+		push_error("The STALKER hero preview does not contain its AnimationPlayer.")
 		return
+	preview_animation_player.stop()
+	preview_animation_player.active = false
+
+	if _preview_skeleton.get_bone_count() != 47 or _source_skeleton.get_bone_count() != 47:
+		push_error("The STALKER hero preview and live skeletons must each contain 47 BIP01 bones.")
+		return
+
+	for bone_index in range(47):
+		var source_bone_name := _source_skeleton.get_bone_name(bone_index)
+		var preview_bone_name := _preview_skeleton.get_bone_name(bone_index)
+		if source_bone_name != preview_bone_name:
+			push_error("The STALKER hero preview bone %d is %s instead of %s." % [bone_index, preview_bone_name, source_bone_name])
+			return
 
 	sync_pose()
 

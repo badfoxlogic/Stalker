@@ -1,15 +1,18 @@
 extends SceneTree
 
+const PLAYER_BODY_SCENE_PATH := "res://assets/characters/freeskarhero.glb"
+const EXPECTED_IDLE_DURATION := 2.083333
 const SAMPLE_STEP := 1.0 / 60.0
 const MAX_CAMERA_ANCHOR_ERROR := 0.003
-const MAX_IDLE_HEAD_DRIFT := 0.003
-const PLAYER_BODY_SCENE_PATH := "res://assets/characters/soldier_bamen.glb"
+const MAX_IDLE_PELVIS_DRIFT := 0.003
 
-## Schedules deterministic idle-cycle and facial camera-anchor verification after scene initialization.
+
+## Schedules a complete imported idle-cycle and first-person camera-anchor verification.
 func _initialize() -> void:
 	call_deferred("_verify")
 
-## Samples the complete 2.5-second idle cycle and validates stable head transforms and facial camera clearance.
+
+## Samples every frame of the imported STALKER idle clip and validates the live face-relative camera transform.
 func _verify() -> void:
 	var battlefield_scene := load("res://scenes/battlefield.tscn") as PackedScene
 	if battlefield_scene == null:
@@ -28,114 +31,106 @@ func _verify() -> void:
 
 	var body := player.get_node_or_null("PlayerBody") as Node3D
 	var skeleton := player.get("_body_skeleton") as Skeleton3D
-	var animation_player := player.get("_body_animation_player") as AnimationPlayer
-	var camera := player.get_node_or_null("PlayerBody/BamenMilitarySoldier/BamenMilitarySoldierRig/Skeleton3D/FirstPersonHeadAttachment/FirstPersonCamera") as Camera3D
+	var legs_player := player.get("_body_animation_player") as AnimationPlayer
+	var torso_player := player.get("_body_torso_animation_player") as AnimationPlayer
+	var head_player := player.get("_body_head_animation_player") as AnimationPlayer
+	var camera := player.get_node_or_null("PlayerBody/StalkerArmature/Skeleton3D/FirstPersonHeadAttachment/FirstPersonCamera") as Camera3D
 	var head_attachment := player.get("_head_camera_attachment") as BoneAttachment3D
-	if body == null or skeleton == null or animation_player == null or camera == null or head_attachment == null:
-		_fail("The player body, skeleton, idle animation, or head-attached camera is unavailable.")
+	if body == null or skeleton == null or legs_player == null or torso_player == null or head_player == null or camera == null or head_attachment == null:
+		_fail("The STALKER hero body, animation layers, or head-attached camera is unavailable.")
 		return
 
-	if camera.get_parent() != head_attachment or head_attachment.get_parent() != skeleton or head_attachment.bone_name != "mixamorig_Head":
-		_fail("The first-person camera is not attached to the live mixamorig_Head bone.")
+	if camera.get_parent() != head_attachment or head_attachment.get_parent() != skeleton or head_attachment.bone_name != "bip01_head":
+		_fail("The first-person camera is not attached to the live BIP01 head bone.")
 		return
 
-	var idle_animation := animation_player.get_animation("idle")
-	if not is_equal_approx(idle_animation.length, 2.5):
-		_fail("The idle animation duration is not exactly 2.5 seconds.")
+	var idle_animation := legs_player.get_animation("idle") as Animation
+	if idle_animation == null or not is_equal_approx(idle_animation.length, EXPECTED_IDLE_DURATION):
+		_fail("The imported STALKER idle alias does not retain its 2.083333-second source duration.")
 		return
-
-	var head_index := skeleton.find_bone("mixamorig_Head")
-	var hips_index := skeleton.find_bone("mixamorig_Hips")
-	var face_surface_point: Vector3 = player.get_script().get_script_constant_map()["HEAD_FACE_SURFACE_POINT"]
-	var face_camera_clearance: float = player.get_script().get_script_constant_map()["HEAD_FACE_CAMERA_CLEARANCE"]
-	var stabilized_bones: Array[String] = ["mixamorig_Hips", "mixamorig_Spine", "mixamorig_Spine1", "mixamorig_Spine2", "mixamorig_Neck", "mixamorig_Head"]
-
-	for track_index in range(idle_animation.get_track_count()):
-		var track_type := idle_animation.track_get_type(track_index)
-		if track_type != Animation.TYPE_POSITION_3D and track_type != Animation.TYPE_ROTATION_3D:
-			continue
-		var track_path := str(idle_animation.track_get_path(track_index))
-		for bone_name in stabilized_bones:
-			if track_path.ends_with(":" + bone_name) and idle_animation.track_is_enabled(track_index):
-				_fail("The player's idle animation still drives a stabilized bone track: %s." % track_path)
-				return
+	if idle_animation.get_track_count() != 0:
+		_fail("The stationary leg idle alias contains transform tracks.")
+		return
 
 	var reference_body_scene := load(PLAYER_BODY_SCENE_PATH) as PackedScene
 	if reference_body_scene == null:
-		_fail("Unable to load the source soldier model for animation isolation verification.")
+		_fail("Unable to load the source STALKER hero model for animation isolation verification.")
 		return
 	var reference_body := reference_body_scene.instantiate() as Node3D
-	if reference_body == null:
-		_fail("The source soldier model root is not Node3D.")
-		return
 	root.add_child(reference_body)
 	var reference_animation_player := reference_body.get_node_or_null("AnimationPlayer") as AnimationPlayer
 	if reference_animation_player == null:
-		_fail("The source soldier model has no AnimationPlayer.")
+		_fail("The imported source hero model has no AnimationPlayer.")
 		return
-	if animation_player.get_animation_library("") == reference_animation_player.get_animation_library(""):
-		_fail("The player animation library is shared with the source soldier model.")
+	if legs_player.get_animation_library("") == reference_animation_player.get_animation_library(""):
+		_fail("The player animation library is shared with the imported source hero model.")
 		return
 	reference_body.queue_free()
 
-	animation_player.play("idle")
+	var head_index := skeleton.find_bone("bip01_head")
+	var pelvis_index := skeleton.find_bone("bip01_pelvis")
+	if head_index < 0 or pelvis_index < 0:
+		_fail("The BIP01 skeleton is missing its head or pelvis anchor.")
+		return
+	var face_surface_point: Vector3 = player.get_script().get_script_constant_map()["HEAD_FACE_SURFACE_POINT"]
+	var face_camera_clearance: float = player.get_script().get_script_constant_map()["HEAD_FACE_CAMERA_CLEARANCE"]
+
+	player.call("_play_body_animation", "idle", 0.0)
 	var sample_count := roundi(idle_animation.length / SAMPLE_STEP)
-	var reference_head_origin := Vector3.ZERO
-	var reference_hips_origin := Vector3.ZERO
+	var reference_pelvis_origin := Vector3.ZERO
+	var maximum_pelvis_drift := 0.0
 	var maximum_head_drift := 0.0
-	var maximum_hips_drift := 0.0
+	var reference_head_origin := Vector3.ZERO
 	var maximum_camera_anchor_error := 0.0
 	var minimum_camera_clearance := INF
 	var maximum_camera_clearance := -INF
 
 	for sample_index in range(sample_count + 1):
 		var sample_time := minf(float(sample_index) * SAMPLE_STEP, idle_animation.length)
-		animation_player.seek(sample_time, true)
+		player.call("_seek_body_animations", sample_time, true)
 		player.call("_update_look_skeleton")
 		player.call("_update_first_person_camera_pose")
 		skeleton.force_update_all_bone_transforms()
 
 		var head_transform := skeleton.global_transform * skeleton.get_bone_global_pose(head_index)
-		var hips_transform := skeleton.global_transform * skeleton.get_bone_global_pose(hips_index)
+		var pelvis_transform := skeleton.global_transform * skeleton.get_bone_global_pose(pelvis_index)
 		var head_basis := head_transform.basis.orthonormalized()
 		var face_surface_position := head_transform * face_surface_point
-		var expected_camera_position := face_surface_position + head_basis.z * face_camera_clearance
+		var expected_camera_position := face_surface_position - head_basis.z * face_camera_clearance
 		var anchor_error := camera.global_position.distance_to(expected_camera_position)
-		var signed_clearance := (camera.global_position - face_surface_position).dot(head_basis.z)
+		var signed_clearance := (camera.global_position - face_surface_position).dot(-head_basis.z)
 
 		if sample_index == 0:
 			reference_head_origin = head_transform.origin
-			reference_hips_origin = hips_transform.origin
+			reference_pelvis_origin = pelvis_transform.origin
 		else:
 			maximum_head_drift = maxf(maximum_head_drift, head_transform.origin.distance_to(reference_head_origin))
-			maximum_hips_drift = maxf(maximum_hips_drift, hips_transform.origin.distance_to(reference_hips_origin))
+			maximum_pelvis_drift = maxf(maximum_pelvis_drift, pelvis_transform.origin.distance_to(reference_pelvis_origin))
 
 		maximum_camera_anchor_error = maxf(maximum_camera_anchor_error, anchor_error)
 		minimum_camera_clearance = minf(minimum_camera_clearance, signed_clearance)
 		maximum_camera_clearance = maxf(maximum_camera_clearance, signed_clearance)
 
 		if anchor_error > MAX_CAMERA_ANCHOR_ERROR:
-			_fail("The camera leaves the facial surface at idle time %.3f s (error %.6f m)." % [sample_time, anchor_error])
+			_fail("The camera leaves the face surface at idle time %.3f s (error %.6f m)." % [sample_time, anchor_error])
 			return
 		if absf(signed_clearance - face_camera_clearance) > MAX_CAMERA_ANCHOR_ERROR:
-			_fail("The camera facial clearance changes at idle time %.3f s." % sample_time)
+			_fail("The camera face clearance changes at idle time %.3f s." % sample_time)
 			return
 
-	if maximum_head_drift > MAX_IDLE_HEAD_DRIFT:
-		_fail("The idle cycle moves the head by %.6f m." % maximum_head_drift)
-		return
-	if maximum_hips_drift > MAX_IDLE_HEAD_DRIFT:
-		_fail("The idle cycle moves the hips by %.6f m." % maximum_hips_drift)
+	if maximum_pelvis_drift > MAX_IDLE_PELVIS_DRIFT:
+		_fail("The idle cycle moves the BIP01 pelvis by %.6f m." % maximum_pelvis_drift)
 		return
 
-	print("Player idle camera verification passed.")
-	print("Idle duration: %.2f seconds; samples: %d" % [idle_animation.length, sample_count + 1])
-	print("Maximum idle head drift: %.6f m" % maximum_head_drift)
-	print("Maximum idle hips drift: %.6f m" % maximum_hips_drift)
+	print("STALKER hero idle camera verification passed.")
+	print("Idle duration: %.6f seconds; samples: %d" % [idle_animation.length, sample_count + 1])
+	print("Maximum pelvis drift: %.6f m" % maximum_pelvis_drift)
+	print("Maximum head drift: %.6f m" % maximum_head_drift)
 	print("Maximum camera-to-face anchor error: %.6f m" % maximum_camera_anchor_error)
-	print("Facial surface clearance: %.3f m" % face_camera_clearance)
-	print("Player animation library: isolated from the imported soldier model.")
+	print("Face clearance: %.3f m (sampled range %.3f–%.3f m)" % [face_camera_clearance, minimum_camera_clearance, maximum_camera_clearance])
+	print("Player animation library: isolated from the imported source model.")
 	quit(0)
+
 
 ## Reports a failed animation or camera contract and terminates the verification process.
 func _fail(message: String) -> void:

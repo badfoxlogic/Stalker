@@ -48,6 +48,11 @@ const HIP_WEAPON_TORSO_PITCH_LIMIT := deg_to_rad(28.0)
 const WEAPON_HIP_POSITION := Vector3(0.16, -0.40, -0.18)
 const AIM_WEAPON_POSITION := Vector3(-0.02, -0.36, -0.36)
 const PITCH_LIMIT := deg_to_rad(85.0)
+const THIRD_PERSON_DEFAULT_DISTANCE := 4.0
+const THIRD_PERSON_MIN_DISTANCE := 1.5
+const THIRD_PERSON_MAX_DISTANCE := 8.0
+const THIRD_PERSON_ZOOM_STEP := 0.5
+const THIRD_PERSON_PIVOT_HEIGHT := 1.35
 const WEAPON_AK74M := 0
 const WEAPON_AK12 := 1
 const AK12_SOURCE_CENTER := Vector3(-0.9679, 19.8356, -2.65265)
@@ -55,51 +60,49 @@ const AK74M_MUZZLE_POSITION := Vector3(0.0, 0.0, -0.471)
 const AK12_MUZZLE_FORWARD_AXIS := Vector3.UP
 const AK12_GRIP_RIGHT_SOURCE := Vector3(-1.0, 0.0, 5.0)
 const AK12_GRIP_LEFT_SOURCE := Vector3(-1.0, 28.0, -5.0)
-const PLAYER_BODY_SCENE_PATH := "res://assets/characters/soldier_bamen.glb"
+const PLAYER_BODY_SCENE_PATH := "res://assets/characters/freeskarhero.glb"
 const PLAYER_BODY_SCALE := 0.90
-const HEAD_FACE_SURFACE_POINT := Vector3(0.0, 11.555, 13.837)
+const HEAD_FACE_SURFACE_POINT := Vector3(0.06, 0.0, -0.12)
 const HEAD_FACE_CAMERA_CLEARANCE := 0.025
 
-const ADS_HANDS_SURFACE_NAME := "Soldier_Skin"
-const HEAD_LOOK_BONE_NAMES := [
-	"mixamorig_Spine",
-	"mixamorig_Spine1",
-	"mixamorig_Spine2",
-	"mixamorig_Neck",
-	"mixamorig_Head"
+const LEGS_BONE_NAMES := [
+	"root_stalker", "bip01", "bip01_pelvis",
+	"bip01_l_thigh", "bip01_l_calf", "bip01_l_foot", "bip01_l_toe0",
+	"bip01_r_thigh", "bip01_r_calf", "bip01_r_foot", "bip01_r_toe0",
+	"bip01_spine", "bip01_tail"
 ]
+const TORSO_BONE_NAMES := [
+	"bip01_spine1", "bip01_spine2", "bip01_neck", "bip01_head",
+	"bip01_l_clavicle", "bip01_l_upperarm", "bip01_l_forearm", "bip01_l_hand",
+	"bip01_l_finger0", "bip01_l_finger01", "bip01_l_finger02",
+	"bip01_l_finger1", "bip01_l_finger11", "bip01_l_finger12",
+	"bip01_l_finger2", "bip01_l_finger21", "bip01_l_finger22",
+	"bip01_r_clavicle", "bip01_r_upperarm", "bip01_r_forearm", "bip01_r_hand",
+	"bip01_r_finger0", "bip01_r_finger01", "bip01_r_finger02",
+	"bip01_r_finger1", "bip01_r_finger11", "bip01_r_finger12",
+	"bip01_r_finger2", "bip01_r_finger21", "bip01_r_finger22"
+]
+const HEAD_BONE_NAMES := ["eye_left", "eye_right", "eyelid_1", "jaw_1"]
+const HEAD_LOOK_BONE_NAMES := ["bip01_spine", "bip01_spine1", "bip01_spine2", "bip01_neck", "bip01_head"]
 const HEAD_LOOK_BONE_WEIGHTS := [0.16, 0.20, 0.24, 0.18, 0.22]
+const ARM_CCD_ITERATIONS := 60
 const FINGER_CCD_ITERATIONS := 30
 const THUMB_CCD_ITERATIONS := 36
 const FINGER_CONTACT_CLEARANCE := 0.003
 const WEAPON_HAND_CONTACT_CLEARANCE := 0.004
 const AK74M_GRIP_RIGHT := Vector3(0.0, -0.085, 0.19)
 const AK74M_GRIP_LEFT := Vector3(0.0, -0.03, -0.13)
-const RIGHT_ARM_CHAIN := [
-	"mixamorig_RightShoulder",
-	"mixamorig_RightArm",
-	"mixamorig_RightForeArm",
-	"mixamorig_RightHand"
-]
-const LEFT_ARM_CHAIN := [
-	"mixamorig_LeftShoulder",
-	"mixamorig_LeftArm",
-	"mixamorig_LeftForeArm",
-	"mixamorig_LeftHand"
-]
+const RIGHT_ARM_CHAIN := ["bip01_r_clavicle", "bip01_r_upperarm", "bip01_r_forearm", "bip01_r_hand"]
+const LEFT_ARM_CHAIN := ["bip01_l_clavicle", "bip01_l_upperarm", "bip01_l_forearm", "bip01_l_hand"]
 const RIGHT_FINGER_CHAINS := [
-	["mixamorig_RightHandThumb1", "mixamorig_RightHandThumb2", "mixamorig_RightHandThumb3", "mixamorig_RightHandThumb4", "mixamorig_RightHandThumb4_end"],
-	["mixamorig_RightHandIndex1", "mixamorig_RightHandIndex2", "mixamorig_RightHandIndex3", "mixamorig_RightHandIndex4", "mixamorig_RightHandIndex4_end"],
-	["mixamorig_RightHandMiddle1", "mixamorig_RightHandMiddle2", "mixamorig_RightHandMiddle3", "mixamorig_RightHandMiddle4", "mixamorig_RightHandMiddle4_end"],
-	["mixamorig_RightHandRing1", "mixamorig_RightHandRing2", "mixamorig_RightHandRing3", "mixamorig_RightHandRing4", "mixamorig_RightHandRing4_end"],
-	["mixamorig_RightHandPinky1", "mixamorig_RightHandPinky2", "mixamorig_RightHandPinky3", "mixamorig_RightHandPinky4", "mixamorig_RightHandPinky4_end"]
+	["bip01_r_finger0", "bip01_r_finger01", "bip01_r_finger02"],
+	["bip01_r_finger1", "bip01_r_finger11", "bip01_r_finger12"],
+	["bip01_r_finger2", "bip01_r_finger21", "bip01_r_finger22"]
 ]
 const LEFT_FINGER_CHAINS := [
-	["mixamorig_LeftHandThumb1", "mixamorig_LeftHandThumb2", "mixamorig_LeftHandThumb3", "mixamorig_LeftHandThumb4", "mixamorig_LeftHandThumb4_end"],
-	["mixamorig_LeftHandIndex1", "mixamorig_LeftHandIndex2", "mixamorig_LeftHandIndex3", "mixamorig_LeftHandIndex4", "mixamorig_LeftHandIndex4_end"],
-	["mixamorig_LeftHandMiddle1", "mixamorig_LeftHandMiddle2", "mixamorig_LeftHandMiddle3", "mixamorig_LeftHandMiddle4", "mixamorig_LeftHandMiddle4_end"],
-	["mixamorig_LeftHandRing1", "mixamorig_LeftHandRing2", "mixamorig_LeftHandRing3", "mixamorig_LeftHandRing4", "mixamorig_LeftHandRing4_end"],
-	["mixamorig_LeftHandPinky1", "mixamorig_LeftHandPinky2", "mixamorig_LeftHandPinky3", "mixamorig_LeftHandPinky4", "mixamorig_LeftHandPinky4_end"]
+	["bip01_l_finger0", "bip01_l_finger01", "bip01_l_finger02"],
+	["bip01_l_finger1", "bip01_l_finger11", "bip01_l_finger12"],
+	["bip01_l_finger2", "bip01_l_finger21", "bip01_l_finger22"]
 ]
 const RIGHT_GRIP_MESHES := ["Handle_lowT__0", "Object_4"]
 const LEFT_GRIP_MESHES := ["Forend_lowT__0", "Object_4"]
@@ -112,13 +115,21 @@ enum CharacterCondition {
 	DEAD
 }
 
+enum CameraMode {
+	FIRST_PERSON,
+	THIRD_PERSON_BACK,
+	THIRD_PERSON_FRONT
+}
+
 var _camera: Camera3D
+var _third_person_spring_arm: SpringArm3D
+var _camera_mode := CameraMode.FIRST_PERSON
+var _third_person_camera_distance := THIRD_PERSON_DEFAULT_DISTANCE
 var _head_camera_attachment: BoneAttachment3D
 var _city_panorama_preview := false
 var _weapon_attachment: Node3D
 var _ads_hands_mesh: MeshInstance3D
 var _player_shadow_proxy: MeshInstance3D
-var _neutral_arm_poses: Dictionary = {}
 var _weapon_hud: CanvasLayer
 var _weapon_crosshair: Control
 var _fire_mode_label: Label
@@ -134,6 +145,8 @@ var _collision_capsule: CapsuleShape3D
 var _discard_next_mouse_motion := true
 var _body_skeleton: Skeleton3D
 var _body_animation_player: AnimationPlayer
+var _body_torso_animation_player: AnimationPlayer
+var _body_head_animation_player: AnimationPlayer
 var _body_mesh: MeshInstance3D
 var _player_body: Node3D
 var _head_bone_index := -1
@@ -184,6 +197,7 @@ var _jump_requested := false
 var _is_jumping := false
 var _has_left_ground := false
 var _is_landing := false
+var _jump_start_elapsed := 0.0
 var _pause_dialog_open := false
 var _pause_tree_requested := false
 var _pause_dialog_root: Control
@@ -460,114 +474,107 @@ func _build_collision() -> void:
 	add_child(_collision_shape)
 
 
-## Loads the rigged soldier body, validates its animation rig, and stores neutral global orientations for head stabilization.
+## Loads the STALKER hero rig, binds its three animation layers, and stores neutral head orientations.
 func _build_player_model() -> void:
 	var body_scene := load(PLAYER_BODY_SCENE_PATH) as PackedScene
 	if body_scene == null:
-		push_error("Unable to load the player body model.")
+		push_error("Unable to load the STALKER hero body model.")
 		return
 
 	var player_body := body_scene.instantiate() as Node3D
 	if player_body == null:
-		push_error("The player body scene does not have a Node3D root.")
+		push_error("The STALKER hero scene does not have a Node3D root.")
 		return
 
 	player_body.name = "PlayerBody"
 	_player_body = player_body
 	player_body.process_mode = Node.PROCESS_MODE_PAUSABLE
-	player_body.rotation.y = PI
+	player_body.rotation.y = 0.0
 	player_body.scale = Vector3.ONE * PLAYER_BODY_SCALE
 	add_child(player_body)
 
-	_body_skeleton = player_body.get_node_or_null("BamenMilitarySoldier/BamenMilitarySoldierRig/Skeleton3D") as Skeleton3D
+	_body_skeleton = player_body.get_node_or_null("StalkerArmature/Skeleton3D") as Skeleton3D
 	_body_animation_player = player_body.get_node_or_null("AnimationPlayer") as AnimationPlayer
-	_body_mesh = player_body.get_node_or_null("BamenMilitarySoldier/BamenMilitarySoldierRig/Skeleton3D/BamenMilitarySoldierMesh") as MeshInstance3D
+	_body_mesh = player_body.get_node_or_null("StalkerArmature/Skeleton3D/StalkerBodyMesh") as MeshInstance3D
 
 	if _body_skeleton == null:
-		push_error("The player body model does not contain its expected Skeleton3D node.")
+		push_error("The STALKER hero model does not contain its expected Skeleton3D node.")
 		return
-
 	if _body_animation_player == null:
-		push_error("The player body model does not contain its AnimationPlayer.")
+		push_error("The STALKER hero model does not contain its AnimationPlayer.")
+		return
+	if _body_mesh == null or _body_mesh.mesh == null:
+		push_error("The STALKER hero model does not contain its skinned body mesh.")
+		return
+	if _body_skeleton.get_bone_count() != 47:
+		push_error("The STALKER hero skeleton must contain exactly 47 BIP01 bones.")
 		return
 
-	if _body_mesh == null:
-		push_error("The player body model does not contain its skinned soldier mesh.")
-		return
-
-	_body_mesh.layers = 2
-	_build_aim_hands_mesh()
-	_head_bone_index = _body_skeleton.find_bone("mixamorig_Head")
-	if _head_bone_index < 0:
-		push_error("The player body skeleton is missing its head bone.")
-		return
-
+	for bone_name in HEAD_LOOK_BONE_NAMES + RIGHT_ARM_CHAIN + LEFT_ARM_CHAIN:
+		if _body_skeleton.find_bone(bone_name) < 0:
+			push_error("The STALKER hero skeleton is missing required bone: %s" % bone_name)
+			return
 	for finger_chain in RIGHT_FINGER_CHAINS + LEFT_FINGER_CHAINS:
 		for bone_name in finger_chain:
 			if _body_skeleton.find_bone(bone_name) < 0:
-				push_error("The soldier body skeleton is missing finger bone: %s" % bone_name)
+				push_error("The STALKER hero skeleton is missing finger bone: %s" % bone_name)
 				return
 
+	_body_mesh.layers = 2
+	_build_aim_hands_mesh()
+	_head_bone_index = _body_skeleton.find_bone("bip01_head")
 	_prepare_player_animations()
+	if _body_torso_animation_player == null or _body_head_animation_player == null:
+		return
+
 	_body_animation_player.animation_finished.connect(_on_body_animation_finished)
-	_body_animation_player.play("idle")
-	_body_animation_player.seek(0.2, true)
+	_play_body_animation("idle")
+	_seek_body_animations(0.2, true)
 	_body_skeleton.force_update_all_bone_transforms()
 
 	_head_rest_global_bases.clear()
 	for bone_name in HEAD_LOOK_BONE_NAMES:
 		var bone_index := _body_skeleton.find_bone(bone_name)
-		if bone_index >= 0:
-			_head_rest_global_bases[bone_name] = _body_skeleton.get_bone_global_rest(bone_index).basis.orthonormalized()
+		_head_rest_global_bases[bone_name] = _body_skeleton.get_bone_global_rest(bone_index).basis.orthonormalized()
 	_head_reference_ready = true
 
 
-## Builds a separate skinned hand mesh from the imported Soldier_Skin surface for first-person aiming.
+
+## Binds the imported skin-weighted hand mesh to the player's first-person camera layer.
 func _build_aim_hands_mesh() -> void:
-	if _body_mesh == null or _body_mesh.mesh == null:
-		push_error("The player body mesh is unavailable for the first-person hands.")
+	if _body_mesh == null or _body_skeleton == null:
+		push_error("The STALKER hero body mesh is unavailable for first-person hands.")
 		return
 
-	var hands_surface_index := -1
-	for surface_index in range(_body_mesh.mesh.get_surface_count()):
-		if _body_mesh.mesh.surface_get_name(surface_index) == ADS_HANDS_SURFACE_NAME:
-			hands_surface_index = surface_index
-			break
-
-	if hands_surface_index < 0:
-		push_error("The player body mesh does not contain its required hands surface: %s" % ADS_HANDS_SURFACE_NAME)
+	_ads_hands_mesh = _body_skeleton.get_node_or_null("StalkerFirstPersonArms") as MeshInstance3D
+	if _ads_hands_mesh == null or _ads_hands_mesh.mesh == null:
+		push_error("The STALKER hero model does not contain its first-person arms mesh.")
+		return
+	if _ads_hands_mesh.skin != _body_mesh.skin or _ads_hands_mesh.skeleton != _body_mesh.skeleton:
+		push_error("The first-person arms mesh must use the body mesh Skin and Skeleton3D.")
 		return
 
-	var hands_mesh := ArrayMesh.new()
-	hands_mesh.add_surface_from_arrays(
-		_body_mesh.mesh.surface_get_primitive_type(hands_surface_index),
-		_body_mesh.mesh.surface_get_arrays(hands_surface_index)
-	)
-	hands_mesh.surface_set_name(0, ADS_HANDS_SURFACE_NAME)
-	hands_mesh.surface_set_material(0, _body_mesh.mesh.surface_get_material(hands_surface_index))
-
-	_ads_hands_mesh = MeshInstance3D.new()
-	_ads_hands_mesh.name = "FirstPersonHands"
-	_ads_hands_mesh.mesh = hands_mesh
-	_ads_hands_mesh.skin = _body_mesh.skin
-	_ads_hands_mesh.skeleton = _body_mesh.skeleton
-	_ads_hands_mesh.transform = _body_mesh.transform
 	_ads_hands_mesh.layers = 1
 	_ads_hands_mesh.visible = false
-	_body_skeleton.add_child(_ads_hands_mesh)
 	_build_player_shadow_proxy()
 
 
-## Selects the player render layers used by the camera and the first-person hands mesh.
+
+## Selects the camera render layers and first-person weapon, hand, shadow, and crosshair overlays.
 func _update_aim_visibility() -> void:
 	if _camera == null:
 		return
 
-	_camera.cull_mask = 1 if _aim_requested or _city_panorama_preview else 3
+	var is_first_person := _camera_mode == CameraMode.FIRST_PERSON
+	_camera.cull_mask = 1 if is_first_person and (_aim_requested or _city_panorama_preview) else 3
+	if _weapon_attachment != null:
+		_weapon_attachment.visible = is_first_person and not _city_panorama_preview
 	if _ads_hands_mesh != null:
-		_ads_hands_mesh.visible = _aim_requested
+		_ads_hands_mesh.visible = is_first_person and _aim_requested
+	if _player_shadow_proxy != null:
+		_player_shadow_proxy.visible = is_first_person and _aim_requested
 	if _weapon_crosshair != null:
-		_weapon_crosshair.visible = _aim_requested
+		_weapon_crosshair.visible = is_first_person and _aim_requested
 
 
 ## Adds a shadow-only copy of the complete skinned body to the first-person camera layer.
@@ -588,95 +595,222 @@ func _build_player_shadow_proxy() -> void:
 	_body_skeleton.add_child(_player_shadow_proxy)
 
 
-## Creates a player-local animation library, removes idle root, lower-body, and head motion, and preserves the neutral weapon-hand pose across locomotion clips.
+## Splits the imported OMF actions into independent leg, torso, and head animation players.
 func _prepare_player_animations() -> void:
 	var source_library := _body_animation_player.get_animation_library("")
 	if source_library == null:
-		push_error("The player body animation library is unavailable.")
+		push_error("The STALKER hero animation library is unavailable.")
 		return
 
-	var player_library := source_library.duplicate(true) as AnimationLibrary
-	if player_library == null:
-		push_error("Unable to create a player-local animation library.")
+	var legs_library := _filter_player_animation_library(source_library, LEGS_BONE_NAMES, 23)
+	var torso_library := _filter_player_animation_library(source_library, TORSO_BONE_NAMES, 38)
+	var head_library := _filter_player_animation_library(source_library, HEAD_BONE_NAMES, 6)
+	if legs_library == null or torso_library == null or head_library == null:
+		return
+
+	var legs_aliases := {
+		"idle": "norm_idle_0", "walk": "norm_walk_fwd_0", "run": "norm_run_fwd_0", "sprint": "norm_run_fwd_0",
+		"crouch_idle": "cr_idle_0_0", "crouch_walk": "cr_walk_fwd_0",
+		"jump_start": "norm_jump_begin", "jump": "norm_jump_idle_", "jump_land": "norm_jump_end_1",
+		"aim_idle": "norm_idle_0", "reload": "norm_idle_0", "attack": "norm_idle_0"
+	}
+	var torso_aliases := {
+		"idle": "norm_torso_9_idle_0", "walk": "norm_torso_9_walk_0", "run": "norm_torso_9_run_0", "sprint": "norm_torso_9_run_0",
+		"crouch_idle": "cr_idle_0_0", "crouch_walk": "cr_torso_9_aim_0",
+		"jump_start": "norm_torso_9_idle_0", "jump": "norm_torso_9_idle_0", "jump_land": "norm_torso_9_idle_0",
+		"aim_idle": "norm_torso_9_aim_0", "reload": "norm_torso_9_reload_0", "attack": "norm_torso_9_attack_0"
+	}
+	var head_aliases := {
+		"idle": "head_idle_0", "walk": "head_idle_0", "run": "head_idle_0", "sprint": "head_idle_0",
+		"crouch_idle": "head_idle_0", "crouch_walk": "head_idle_0",
+		"jump_start": "head_idle_0", "jump": "head_idle_0", "jump_land": "head_idle_0",
+		"aim_idle": "head_idle_0", "reload": "head_idle_0", "attack": "head_idle_0"
+	}
+
+	if not _add_player_animation_aliases(legs_library, legs_aliases):
+		return
+	if not _add_player_animation_aliases(torso_library, torso_aliases):
+		return
+	if not _add_player_animation_aliases(head_library, head_aliases):
+		return
+	if not _clear_player_animation_tracks(legs_library.get_animation("idle"), LEGS_BONE_NAMES):
+		return
+	if not _configure_player_animation_loops(legs_library):
+		return
+	if not _configure_player_animation_loops(torso_library):
+		return
+	if not _configure_player_animation_loops(head_library):
 		return
 
 	_body_animation_player.remove_animation_library("")
-	var library_error := _body_animation_player.add_animation_library("", player_library)
-	if library_error != OK:
-		push_error("Unable to assign the player-local animation library: %s" % error_string(library_error))
+	var legs_error := _body_animation_player.add_animation_library("", legs_library)
+	if legs_error != OK:
+		push_error("Unable to assign the leg animation library: %s" % error_string(legs_error))
 		return
 
-	for animation_name in ["idle", "walk", "run", "crouch_idle", "crouch_walk", "sprint", "jump"]:
-		if not _body_animation_player.has_animation(animation_name):
-			push_error("The player body animation is missing: %s" % animation_name)
-			return
-		_body_animation_player.get_animation(animation_name).loop_mode = Animation.LOOP_LINEAR
+	_body_torso_animation_player = AnimationPlayer.new()
+	_body_torso_animation_player.name = "TorsoAnimationPlayer"
+	_body_torso_animation_player.root_node = _body_animation_player.root_node
+	_body_torso_animation_player.callback_mode_process = _body_animation_player.callback_mode_process
+	_body_torso_animation_player.callback_mode_method = _body_animation_player.callback_mode_method
+	_player_body.add_child(_body_torso_animation_player)
+	var torso_error := _body_torso_animation_player.add_animation_library("", torso_library)
+	if torso_error != OK:
+		push_error("Unable to assign the torso animation library: %s" % error_string(torso_error))
+		return
 
-	for animation_name in ["jump_start", "jump_land"]:
-		if not _body_animation_player.has_animation(animation_name):
-			push_error("The player body animation is missing: %s" % animation_name)
-			return
-		_body_animation_player.get_animation(animation_name).loop_mode = Animation.LOOP_NONE
+	_body_head_animation_player = AnimationPlayer.new()
+	_body_head_animation_player.name = "HeadAnimationPlayer"
+	_body_head_animation_player.root_node = _body_animation_player.root_node
+	_body_head_animation_player.callback_mode_process = _body_animation_player.callback_mode_process
+	_body_head_animation_player.callback_mode_method = _body_animation_player.callback_mode_method
+	_player_body.add_child(_body_head_animation_player)
+	var head_error := _body_head_animation_player.add_animation_library("", head_library)
+	if head_error != OK:
+		push_error("Unable to assign the head animation library: %s" % error_string(head_error))
+		return
 
-	var idle_animation := _body_animation_player.get_animation("idle")
-	var idle_stabilized_bones: Array[String] = [
-		"mixamorig_Hips",
-		"mixamorig_LeftUpLeg",
-		"mixamorig_LeftLeg",
-		"mixamorig_LeftFoot",
-		"mixamorig_LeftToeBase",
-		"mixamorig_RightUpLeg",
-		"mixamorig_RightLeg",
-		"mixamorig_RightFoot",
-		"mixamorig_RightToeBase"
-	]
-	idle_stabilized_bones.append_array(HEAD_LOOK_BONE_NAMES)
-	for track_index in range(idle_animation.get_track_count()):
-		var track_type := idle_animation.track_get_type(track_index)
-		if track_type != Animation.TYPE_POSITION_3D and track_type != Animation.TYPE_ROTATION_3D:
-			continue
-		var track_path := str(idle_animation.track_get_path(track_index))
-		for bone_name in idle_stabilized_bones:
-			if track_path.ends_with(":" + bone_name):
-				idle_animation.track_set_enabled(track_index, false)
-				break
 
-	var arm_bone_names: Array[String] = []
-	arm_bone_names.append_array(RIGHT_ARM_CHAIN)
-	arm_bone_names.append_array(LEFT_ARM_CHAIN)
-	for finger_chain in RIGHT_FINGER_CHAINS + LEFT_FINGER_CHAINS:
-		arm_bone_names.append_array(finger_chain)
 
-	_neutral_arm_poses.clear()
-	_body_animation_player.play("idle")
-	_body_animation_player.seek(0.2, true)
-	_body_skeleton.force_update_all_bone_transforms()
+## Filters a duplicated animation library to one exact OMF skeleton partition.
+func _filter_player_animation_library(source_library: AnimationLibrary, bone_names: Array, expected_track_count: int) -> AnimationLibrary:
+	var library := source_library.duplicate(true) as AnimationLibrary
+	if library == null:
+		push_error("Unable to duplicate the STALKER hero animation library.")
+		return null
 
-	for bone_name in arm_bone_names:
-		var bone_index := _body_skeleton.find_bone(bone_name)
-		if bone_index >= 0:
-			_neutral_arm_poses[bone_name] = _body_skeleton.get_bone_pose(bone_index)
+	var all_bone_names: Array = []
+	all_bone_names.append_array(LEGS_BONE_NAMES)
+	all_bone_names.append_array(TORSO_BONE_NAMES)
+	all_bone_names.append_array(HEAD_BONE_NAMES)
 
-	for animation_name in ["idle", "walk", "run", "sprint", "crouch_idle", "crouch_walk", "jump", "jump_start", "jump_land"]:
-		var animation := _body_animation_player.get_animation(animation_name)
-		for track_index in range(animation.get_track_count()):
+	for animation_name in library.get_animation_list():
+		var animation := library.get_animation(animation_name)
+		for track_index in range(animation.get_track_count() - 1, -1, -1):
 			var track_path := str(animation.track_get_path(track_index))
-			for bone_name in arm_bone_names:
-				if track_path.ends_with(":" + bone_name):
-					animation.track_set_enabled(track_index, false)
-					break
+			var separator_index := track_path.rfind(":")
+			if separator_index < 0:
+				push_error("The OMF animation has an unsupported track path: %s" % track_path)
+				return null
+			var bone_name := track_path.substr(separator_index + 1)
+			if bone_name not in all_bone_names:
+				push_error("The OMF animation references an unknown BIP01 bone: %s" % bone_name)
+				return null
+			if bone_name not in bone_names:
+				animation.remove_track(track_index)
 
-	for bone_name in _neutral_arm_poses:
-		var bone_index := _body_skeleton.find_bone(bone_name)
-		_body_skeleton.set_bone_pose(bone_index, _neutral_arm_poses[bone_name])
-	_body_skeleton.force_update_all_bone_transforms()
+		if animation.get_track_count() != expected_track_count:
+			push_error("The %s partition of %s contains %d tracks; expected %d." % [bone_names[0], animation_name, animation.get_track_count(), expected_track_count])
+			return null
+	return library
 
 
-## Restores the current animation pose and distributes camera pitch once across the spine, neck, and head.
+## Removes every source bone track from the stationary lower-body idle state.
+func _clear_player_animation_tracks(animation: Animation, bone_names: Array) -> bool:
+	if animation == null:
+		push_error("The stationary lower-body idle animation is unavailable.")
+		return false
+	for track_index in range(animation.get_track_count() - 1, -1, -1):
+		var track_path := str(animation.track_get_path(track_index))
+		var separator_index := track_path.rfind(":")
+		if separator_index < 0:
+			push_error("The stationary idle animation has an unsupported track path: %s" % track_path)
+			return false
+		var bone_name := track_path.substr(separator_index + 1)
+		if bone_name not in bone_names:
+			push_error("The stationary idle animation references an unexpected bone: %s" % bone_name)
+			return false
+		animation.remove_track(track_index)
+	if animation.get_track_count() != 0:
+		push_error("The stationary lower-body idle state must not retain transform tracks.")
+		return false
+	return true
+
+
+## Adds named controller states as deep copies of explicit source OMF actions.
+func _add_player_animation_aliases(library: AnimationLibrary, aliases: Dictionary) -> bool:
+	for alias_key in aliases:
+		var alias_name := StringName(alias_key)
+		var source_name := StringName(aliases[alias_key])
+		if library.has_animation(alias_name):
+			push_error("The player animation alias already exists: %s" % alias_name)
+			return false
+		if not library.has_animation(source_name):
+			push_error("The source OMF animation is missing: %s" % source_name)
+			return false
+		var animation := library.get_animation(source_name).duplicate(true) as Animation
+		if animation == null:
+			push_error("Unable to duplicate the source OMF animation: %s" % source_name)
+			return false
+		var error := library.add_animation(alias_name, animation)
+		if error != OK:
+			push_error("Unable to create player animation %s: %s" % [alias_name, error_string(error)])
+			return false
+	return true
+
+
+## Configures the looping and one-shot controller states in one animation partition.
+func _configure_player_animation_loops(library: AnimationLibrary) -> bool:
+	var looping_names: Array[StringName] = ["idle", "walk", "run", "sprint", "crouch_idle", "crouch_walk", "jump", "aim_idle"]
+	var one_shot_names: Array[StringName] = ["jump_start", "jump_land", "reload", "attack"]
+	for animation_name in looping_names:
+		var animation := library.get_animation(animation_name)
+		if animation == null:
+			push_error("The looping player animation is missing: %s" % animation_name)
+			return false
+		animation.loop_mode = Animation.LOOP_LINEAR
+	for animation_name in one_shot_names:
+		var animation := library.get_animation(animation_name)
+		if animation == null:
+			push_error("The one-shot player animation is missing: %s" % animation_name)
+			return false
+		animation.loop_mode = Animation.LOOP_NONE
+	return true
+
+
+## Plays one controller state across legs, torso, and facial animation players.
+func _play_body_animation(animation_name: StringName, custom_blend: float = ANIMATION_TRANSITION_TIME, play_torso: bool = true) -> void:
+	if _body_animation_player == null or _body_torso_animation_player == null or _body_head_animation_player == null:
+		push_error("The three STALKER hero animation players are not initialized.")
+		return
+	if not _body_animation_player.has_animation(animation_name):
+		push_error("The leg animation player does not contain state: %s" % animation_name)
+		return
+	if play_torso and not _body_torso_animation_player.has_animation(animation_name):
+		push_error("The torso animation player does not contain state: %s" % animation_name)
+		return
+	if not _body_head_animation_player.has_animation(animation_name):
+		push_error("The head animation player does not contain state: %s" % animation_name)
+		return
+	if _body_animation_player.current_animation != animation_name:
+		_body_animation_player.play(animation_name, custom_blend)
+	if play_torso and _body_torso_animation_player.current_animation != animation_name:
+		_body_torso_animation_player.play(animation_name, custom_blend)
+	if _body_head_animation_player.current_animation != animation_name:
+		_body_head_animation_player.play(animation_name, custom_blend)
+
+
+## Plays an upper-body-only action while the leg animation continues independently.
+func _play_body_torso_animation(animation_name: StringName, custom_blend: float = ANIMATION_TRANSITION_TIME) -> void:
+	if _body_torso_animation_player == null:
+		push_error("The STALKER hero torso animation player is not initialized.")
+		return
+	if not _body_torso_animation_player.has_animation(animation_name):
+		push_error("The torso animation player does not contain state: %s" % animation_name)
+		return
+	_body_torso_animation_player.play(animation_name, custom_blend)
+
+
+## Seeks all three body animation players to the same local animation time.
+func _seek_body_animations(seconds: float, update: bool = false) -> void:
+	_body_animation_player.seek(seconds, update)
+	_body_torso_animation_player.seek(seconds, update)
+	_body_head_animation_player.seek(seconds, update)
+
+## Restores the current animation pose and distributes camera pitch across the spine, neck, and head.
 func _update_look_skeleton() -> void:
 	if _body_skeleton == null or not _head_reference_ready:
 		return
-
 	for bone_name in HEAD_LOOK_BONE_NAMES:
 		var skeleton_bone_index := _body_skeleton.find_bone(bone_name)
 		if skeleton_bone_index < 0:
@@ -687,6 +821,10 @@ func _update_look_skeleton() -> void:
 
 	if _body_animation_player != null and _body_animation_player.is_playing():
 		_body_animation_player.advance(0.0)
+	if _body_torso_animation_player != null and _body_torso_animation_player.is_playing():
+		_body_torso_animation_player.advance(0.0)
+	if _body_head_animation_player != null and _body_head_animation_player.is_playing():
+		_body_head_animation_player.advance(0.0)
 	_body_skeleton.force_update_all_bone_transforms()
 
 	var player_basis := global_transform.basis.orthonormalized()
@@ -705,7 +843,6 @@ func _update_look_skeleton() -> void:
 		if not _head_rest_global_bases.has(bone_name):
 			push_error("The player head stabilization pose is missing bone: %s" % bone_name)
 			return
-
 		var base_global_basis: Basis = animated_torso_bases[bone_name] if bone_index < 3 else _head_rest_global_bases[bone_name]
 		cumulative_pitch_weight += HEAD_LOOK_BONE_WEIGHTS[bone_index]
 		var look_rotation := Basis(pitch_axis_skeleton, (_camera_pitch + _recoil_pitch) * cumulative_pitch_weight)
@@ -713,11 +850,11 @@ func _update_look_skeleton() -> void:
 		bone_pose.basis = (look_rotation * base_global_basis).orthonormalized()
 		_body_skeleton.set_bone_global_pose(skeleton_bone_index, bone_pose)
 		_body_skeleton.force_update_all_bone_transforms()
-
 	_body_skeleton.force_update_all_bone_transforms()
 
 
-## Anchors the camera to the animated facial surface and blends the weapon between torso carry and camera-aligned ADS poses.
+
+## Updates the face-anchored first-person camera or third-person orbit and positions the held rifle.
 func _update_first_person_camera_pose() -> void:
 	if _camera == null or _head_camera_attachment == null or _weapon_attachment == null or not _head_reference_ready:
 		return
@@ -727,22 +864,25 @@ func _update_first_person_camera_pose() -> void:
 	var head_transform := _body_skeleton.global_transform * head_pose
 	var head_basis := head_transform.basis.orthonormalized()
 	var face_surface_position := head_transform * HEAD_FACE_SURFACE_POINT
-	var camera_position := face_surface_position + head_basis.z * HEAD_FACE_CAMERA_CLEARANCE
+	var camera_position := face_surface_position - head_basis.z * HEAD_FACE_CAMERA_CLEARANCE
 	var camera_basis := player_basis * Basis(Vector3.RIGHT, _camera_pitch + _recoil_pitch)
-	_camera.global_transform = Transform3D(camera_basis.orthonormalized(), camera_position)
+	if _camera_mode == CameraMode.FIRST_PERSON:
+		_camera.global_transform = Transform3D(camera_basis.orthonormalized(), camera_position)
+	else:
+		_update_third_person_camera_pose()
 
-	var neutral_head_basis: Basis = _head_rest_global_bases["mixamorig_Head"]
+	var neutral_head_basis: Basis = _head_rest_global_bases["bip01_head"]
 	var neutral_head_transform := Transform3D(
 		neutral_head_basis.scaled(head_pose.basis.get_scale()),
 		head_pose.origin
 	)
 	var weapon_face_surface_position := _body_skeleton.global_transform * (neutral_head_transform * HEAD_FACE_SURFACE_POINT)
-	var weapon_face_forward := (_body_skeleton.global_transform.basis * neutral_head_basis.z).normalized()
+	var weapon_face_forward := -(_body_skeleton.global_transform.basis * neutral_head_basis.z).normalized()
 	var hip_weapon_position := weapon_face_surface_position + weapon_face_forward * HEAD_FACE_CAMERA_CLEARANCE
 
-	var spine_index := _body_skeleton.find_bone("mixamorig_Spine2")
+	var spine_index := _body_skeleton.find_bone("bip01_spine2")
 	var spine_pose := _body_skeleton.get_bone_global_pose(spine_index)
-	var neutral_spine_basis: Basis = _head_rest_global_bases["mixamorig_Spine2"]
+	var neutral_spine_basis: Basis = _head_rest_global_bases["bip01_spine2"]
 	var torso_rotation := spine_pose.basis.orthonormalized() * neutral_spine_basis.inverse()
 	var camera_torso_pitch := (_camera_pitch + _recoil_pitch) * (
 		HEAD_LOOK_BONE_WEIGHTS[0] + HEAD_LOOK_BONE_WEIGHTS[1] + HEAD_LOOK_BONE_WEIGHTS[2]
@@ -780,12 +920,21 @@ func configure_city_panorama_preview() -> void:
 		_weapon_hud.visible = false
 
 
-## Creates the face-anchored camera, the independently oriented weapon attachment, and the rifle view models.
+## Creates the head-attached first-person camera, collision-aware third-person spring arm, and weapon attachment.
 func _build_first_person_body() -> void:
 	_head_camera_attachment = BoneAttachment3D.new()
 	_head_camera_attachment.name = "FirstPersonHeadAttachment"
-	_head_camera_attachment.bone_name = "mixamorig_Head"
+	_head_camera_attachment.bone_name = "bip01_head"
 	_body_skeleton.add_child(_head_camera_attachment)
+
+	_third_person_spring_arm = SpringArm3D.new()
+	_third_person_spring_arm.name = "ThirdPersonSpringArm"
+	_third_person_spring_arm.position.y = THIRD_PERSON_PIVOT_HEIGHT
+	_third_person_spring_arm.spring_length = _third_person_camera_distance
+	_third_person_spring_arm.margin = 0.15
+	_third_person_spring_arm.collision_mask = 1
+	_third_person_spring_arm.add_excluded_object(get_rid())
+	add_child(_third_person_spring_arm)
 
 	_camera = Camera3D.new()
 	_camera.name = "FirstPersonCamera"
@@ -1245,6 +1394,7 @@ func _start_weapon_reload() -> void:
 	_fire_held = false
 	_burst_shots_remaining = 0
 	_burst_shot_timer = 0.0
+	_play_body_torso_animation("reload", 0.12)
 	_refresh_ammunition_hud()
 
 
@@ -1277,6 +1427,7 @@ func _finish_weapon_reload() -> void:
 	_reload_timer = 0.0
 	_reloading_weapon_index = -1
 	_refresh_ammunition_hud()
+	_update_player_animation()
 
 
 ## Displays a brief localized hit confirmation after a damageable soldier receives a shot.
@@ -1332,19 +1483,21 @@ func _fit_weapon_to_character_hands(weapon_index: int) -> void:
 	_solve_character_arm_ik(weapon_index, skeleton_to_weapon)
 
 
-## Returns the average position of the five proximal finger bones in the soldier skeleton space.
+## Returns the average position of the three proximal finger bones in the STALKER skeleton space.
 func _get_hand_palm_center(side: String) -> Vector3:
+	if side != "Right" and side != "Left":
+		push_error("Unsupported hand side: %s" % side)
+		return Vector3.ZERO
 	var finger_chains: Array = RIGHT_FINGER_CHAINS if side == "Right" else LEFT_FINGER_CHAINS
 	var palm_center := Vector3.ZERO
-
 	for finger_chain in finger_chains:
 		var bone_index := _body_skeleton.find_bone(finger_chain[0])
 		if bone_index < 0:
 			push_error("The %s hand is missing a proximal finger bone: %s" % [side, finger_chain[0]])
-			continue
+			return Vector3.ZERO
 		palm_center += _body_skeleton.get_bone_global_pose(bone_index).origin
-
 	return palm_center / float(finger_chains.size())
+
 
 
 ## Rotates the soldier shoulder, upper arm, and forearm chains until both palms reach the weapon grips.
@@ -1357,11 +1510,15 @@ func _solve_character_arm_ik(weapon_index: int, skeleton_to_weapon: Transform3D)
 	_solve_arm_to_palm("Left", left_target, LEFT_ARM_CHAIN)
 
 
-## Rotates each upper arm around its shoulder-to-wrist axis so the elbow bends outward without moving the wrist position.
+## Rotates a STALKER upper arm around its shoulder-to-wrist axis to orient the elbow outward.
 func _orient_arm_elbow(side: String) -> void:
-	var upper_arm_index := _body_skeleton.find_bone("mixamorig_%sArm" % side)
-	var elbow_index := _body_skeleton.find_bone("mixamorig_%sForeArm" % side)
-	var hand_index := _body_skeleton.find_bone("mixamorig_%sHand" % side)
+	if side != "Right" and side != "Left":
+		push_error("Unsupported arm side: %s" % side)
+		return
+	var side_prefix := "r" if side == "Right" else "l"
+	var upper_arm_index := _body_skeleton.find_bone("bip01_%s_upperarm" % side_prefix)
+	var elbow_index := _body_skeleton.find_bone("bip01_%s_forearm" % side_prefix)
+	var hand_index := _body_skeleton.find_bone("bip01_%s_hand" % side_prefix)
 	if upper_arm_index < 0 or elbow_index < 0 or hand_index < 0:
 		push_error("The %s arm is missing a joint required for elbow orientation." % side)
 		return
@@ -1394,21 +1551,25 @@ func _orient_arm_elbow(side: String) -> void:
 	_body_skeleton.force_update_all_bone_transforms()
 
 
-## Solves one anatomical arm chain while accounting for the wrist-to-palm offset in its current animation.
+## Orients the elbow before solving the BIP01 arm chain to the weapon grip position.
 func _solve_arm_to_palm(side: String, target_palm: Vector3, arm_chain: Array) -> void:
-	var hand_bone_name := "mixamorig_%sHand" % side
+	if side != "Right" and side != "Left":
+		push_error("Unsupported arm side: %s" % side)
+		return
+	var side_prefix := "r" if side == "Right" else "l"
+	var hand_bone_name := "bip01_%s_hand" % side_prefix
 	var hand_index := _body_skeleton.find_bone(hand_bone_name)
 	if hand_index < 0:
-		push_error("The soldier arm chain is missing its hand bone: %s" % hand_bone_name)
+		push_error("The STALKER arm chain is missing its hand bone: %s" % hand_bone_name)
 		return
 
+	_orient_arm_elbow(side)
 	for iteration in range(3):
 		_body_skeleton.force_update_all_bone_transforms()
 		var hand_pose := _body_skeleton.get_bone_global_pose(hand_index)
 		var palm_offset := _get_hand_palm_center(side) - hand_pose.origin
 		var wrist_target := target_palm - palm_offset
-		_solve_skeleton_chain(_body_skeleton, arm_chain, wrist_target, 30)
-		_orient_arm_elbow(side)
+		_solve_skeleton_chain(_body_skeleton, arm_chain, wrist_target, ARM_CCD_ITERATIONS)
 
 
 ## Resolves the weapon's right and left grip anchors against the actual imported rifle surfaces.
@@ -1437,13 +1598,12 @@ func _resolve_weapon_grip_points() -> void:
 		_weapon_grip_left_local[index] = left_surface.point + left_surface.normal * local_clearance
 
 
-## Calibrates rifle fingertip targets from the weapon-ready rig and restores the relaxed idle pose.
+## Calibrates six rifle fingertip targets per weapon from its weapon-ready animation.
 func _build_weapon_finger_contacts() -> void:
 	_weapon_finger_targets.clear()
-
 	for weapon_index in range(_weapon_models.size()):
-		_body_animation_player.play("aim_idle")
-		_body_animation_player.advance(0.0)
+		_play_body_animation("aim_idle")
+		_seek_body_animations(0.0, true)
 		_update_look_skeleton()
 		_body_skeleton.force_update_all_bone_transforms()
 		_fit_weapon_to_character_hands(weapon_index)
@@ -1453,31 +1613,34 @@ func _build_weapon_finger_contacts() -> void:
 		for side_index in range(2):
 			var finger_chains: Array = RIGHT_FINGER_CHAINS if side_index == 0 else LEFT_FINGER_CHAINS
 			var mesh_name: String = RIGHT_GRIP_MESHES[weapon_index] if side_index == 0 else LEFT_GRIP_MESHES[weapon_index]
-
 			for finger_chain in finger_chains:
 				var tip_bone_name: String = finger_chain[-1]
 				var tip_bone_index := _body_skeleton.find_bone(tip_bone_name)
 				if tip_bone_index < 0:
-					push_error("The soldier hand is missing a fingertip bone: %s" % tip_bone_name)
-					continue
+					push_error("The STALKER hand is missing a fingertip bone: %s" % tip_bone_name)
+					return
 
 				var tip_pose := _body_skeleton.get_bone_global_pose(tip_bone_index)
 				var query_weapon: Vector3 = weapon.global_transform.affine_inverse() * _body_skeleton.global_transform * tip_pose.origin
 				var surface := _find_closest_mesh_surface_point(weapon, weapon, mesh_name, query_weapon)
 				if surface.is_empty():
 					push_error("Unable to resolve %s contact on %s." % [tip_bone_name, weapon.name])
-					continue
+					return
 
 				var local_clearance := FINGER_CONTACT_CLEARANCE / _weapon_base_scales[weapon_index]
 				finger_targets[tip_bone_name] = surface.point + surface.normal * local_clearance
 
+		if finger_targets.size() != 6:
+			push_error("Weapon %s requires exactly six calibrated fingertip contacts." % weapon.name)
+			return
 		_weapon_finger_targets.append(finger_targets)
 
-	_body_animation_player.play("idle")
-	_body_animation_player.seek(0.2, true)
-	for bone_name in _neutral_arm_poses:
-		var bone_index := _body_skeleton.find_bone(bone_name)
-		_body_skeleton.set_bone_pose(bone_index, _neutral_arm_poses[bone_name])
+	if _weapon_finger_targets.size() != _weapon_models.size():
+		push_error("The weapon fingertip contact map count does not match the rifle count.")
+		return
+
+	_play_body_animation("idle")
+	_seek_body_animations(0.2, true)
 	_update_look_skeleton()
 	_body_skeleton.force_update_all_bone_transforms()
 
@@ -1501,7 +1664,7 @@ func _update_finger_contact_pose() -> void:
 
 		var target_world: Vector3 = weapon.global_transform * finger_targets[tip_bone_name]
 		var target_skeleton: Vector3 = skeleton_inverse * target_world
-		var iterations := THUMB_CCD_ITERATIONS if "Thumb" in tip_bone_name else FINGER_CCD_ITERATIONS
+		var iterations := THUMB_CCD_ITERATIONS if finger_chain[0].ends_with("_finger0") else FINGER_CCD_ITERATIONS
 		_solve_skeleton_chain(_body_skeleton, finger_chain, target_skeleton, iterations)
 		_finger_contact_targets[tip_bone_name] = target_skeleton
 
@@ -1714,6 +1877,73 @@ func _switch_weapon(weapon_index: int) -> void:
 	_update_weapon_pose()
 
 
+## Cycles through first-person, rear third-person, and front third-person camera modes.
+func _cycle_camera_mode() -> void:
+	var next_mode := (int(_camera_mode) + 1) % 3
+	_set_camera_mode(next_mode)
+
+
+## Reparents the active camera and applies the selected third-person orbit direction.
+func _set_camera_mode(mode: int) -> void:
+	if mode < CameraMode.FIRST_PERSON or mode > CameraMode.THIRD_PERSON_FRONT:
+		push_error("Unknown player camera mode: %d" % mode)
+		return
+	if _camera == null or _head_camera_attachment == null or _third_person_spring_arm == null:
+		push_error("The player camera rig is not initialized.")
+		return
+
+	_camera_mode = mode
+	var target_parent: Node = _head_camera_attachment
+	if mode != CameraMode.FIRST_PERSON:
+		target_parent = _third_person_spring_arm
+	var camera_parent_changed := _camera.get_parent() != target_parent
+	if camera_parent_changed:
+		_camera.reparent(target_parent, true)
+	if mode != CameraMode.FIRST_PERSON and camera_parent_changed:
+		_camera.position = Vector3(0.0, 0.0, _third_person_camera_distance)
+
+	if mode == CameraMode.THIRD_PERSON_BACK:
+		_third_person_spring_arm.rotation.y = 0.0
+	elif mode == CameraMode.THIRD_PERSON_FRONT:
+		_third_person_spring_arm.rotation.y = PI
+
+	if mode == CameraMode.FIRST_PERSON:
+		_update_look_skeleton()
+	_update_first_person_camera_pose()
+	_camera.make_current()
+	_update_aim_visibility()
+
+
+## Points the third-person camera from its spring arm toward the player in the selected orbit direction.
+func _update_third_person_camera_pose() -> void:
+	if _camera == null or _third_person_spring_arm == null:
+		return
+	if _camera_mode == CameraMode.THIRD_PERSON_BACK:
+		_third_person_spring_arm.rotation.y = 0.0
+	elif _camera_mode == CameraMode.THIRD_PERSON_FRONT:
+		_third_person_spring_arm.rotation.y = PI
+	else:
+		push_error("The third-person camera pose requires a third-person camera mode.")
+		return
+	_camera.rotation = Vector3(_camera_pitch + _recoil_pitch, 0.0, 0.0)
+
+
+## Adjusts the saved third-person camera distance while keeping it inside the supported zoom range.
+func _adjust_third_person_camera_distance(distance_delta: float) -> void:
+	if _camera_mode == CameraMode.FIRST_PERSON:
+		return
+	if _third_person_spring_arm == null:
+		push_error("The third-person spring arm is not initialized.")
+		return
+	_third_person_camera_distance = clampf(
+		_third_person_camera_distance + distance_delta,
+		THIRD_PERSON_MIN_DISTANCE,
+		THIRD_PERSON_MAX_DISTANCE
+	)
+	_third_person_spring_arm.spring_length = _third_person_camera_distance
+	_camera.position.z = _third_person_camera_distance
+
+
 ## Applies mouse delta to the player yaw and the skeletal head pitch.
 func _apply_mouse_look(relative: Vector2) -> void:
 	rotate_y(-relative.x * MOUSE_SENSITIVITY)
@@ -1726,6 +1956,11 @@ func _unhandled_input(event: InputEvent) -> void:
 		var key_event := event as InputEventKey
 		if key_event.keycode == KEY_ESCAPE or key_event.physical_keycode == KEY_ESCAPE:
 			_toggle_pause_dialog()
+			get_viewport().set_input_as_handled()
+			return
+		if key_event.keycode == KEY_F5 or key_event.physical_keycode == KEY_F5:
+			if not _pause_dialog_open:
+				_cycle_camera_mode()
 			get_viewport().set_input_as_handled()
 			return
 		if key_event.keycode == KEY_V or key_event.physical_keycode == KEY_V:
@@ -1755,6 +1990,16 @@ func _unhandled_input(event: InputEvent) -> void:
 
 	if event is InputEventMouseButton:
 		var mouse_button := event as InputEventMouseButton
+		if mouse_button.pressed and mouse_button.button_index == MOUSE_BUTTON_WHEEL_UP:
+			if _camera_mode != CameraMode.FIRST_PERSON:
+				_adjust_third_person_camera_distance(-THIRD_PERSON_ZOOM_STEP)
+			get_viewport().set_input_as_handled()
+			return
+		if mouse_button.pressed and mouse_button.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+			if _camera_mode != CameraMode.FIRST_PERSON:
+				_adjust_third_person_camera_distance(THIRD_PERSON_ZOOM_STEP)
+			get_viewport().set_input_as_handled()
+			return
 		if mouse_button.button_index == MOUSE_BUTTON_LEFT:
 			if mouse_button.pressed:
 				if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
@@ -1778,29 +2023,29 @@ func _unhandled_input(event: InputEvent) -> void:
 		_jump_requested = true
 
 
-## Blends idle, walking, sprinting, crouched, takeoff, airborne, and landing animations.
+## Blends STALKER leg and torso locomotion states while keeping facial animation synchronized.
 func _update_player_animation(delta: float = 1.0 / 60.0) -> void:
-	if _body_animation_player == null or _is_landing:
+	if _body_animation_player == null or _body_torso_animation_player == null or _body_head_animation_player == null or _is_landing:
 		return
 
 	if _is_jumping:
 		if _has_left_ground and _body_animation_player.current_animation == "jump_start":
-			if _body_animation_player.current_animation_position >= 0.28:
-				_body_animation_player.play("jump", 0.18)
+			_jump_start_elapsed += delta
+			if _jump_start_elapsed >= 0.28:
+				_play_body_animation("jump", 0.18, not _is_reloading)
 		return
 
 	var horizontal_speed := Vector2(velocity.x, velocity.z).length()
 	var animation_name := "idle"
-
 	if _is_crouching:
 		animation_name = "crouch_walk" if horizontal_speed > 0.12 else "crouch_idle"
 	elif horizontal_speed > 0.12:
 		animation_name = "sprint" if _is_sprinting else "walk"
 
-	if _body_animation_player.current_animation != animation_name:
-		_body_animation_player.play(animation_name, ANIMATION_TRANSITION_TIME)
+	if _body_animation_player.current_animation != animation_name or _body_head_animation_player.current_animation != animation_name or (not _is_reloading and _body_torso_animation_player.current_animation != animation_name):
+		_play_body_animation(animation_name, ANIMATION_TRANSITION_TIME, not _is_reloading)
 		if animation_name == "idle":
-			_body_animation_player.seek(0.2, true)
+			_seek_body_animations(0.2, true)
 
 	var target_speed_scale := 1.0
 	if animation_name == "walk":
@@ -1810,11 +2055,11 @@ func _update_player_animation(delta: float = 1.0 / 60.0) -> void:
 	elif animation_name == "crouch_walk":
 		target_speed_scale = clampf(horizontal_speed / CROUCH_SPEED, 0.75, 1.3)
 
-	_body_animation_player.speed_scale = move_toward(
-		_body_animation_player.speed_scale,
-		target_speed_scale,
-		delta * 3.5
-	)
+	_body_animation_player.speed_scale = move_toward(_body_animation_player.speed_scale, target_speed_scale, delta * 3.5)
+	if not _is_reloading:
+		_body_torso_animation_player.speed_scale = _body_animation_player.speed_scale
+	_body_head_animation_player.speed_scale = _body_animation_player.speed_scale
+
 
 
 ## Returns the body to locomotion animation after the one-shot landing clip finishes.
@@ -2036,7 +2281,8 @@ func _physics_process(delta: float) -> void:
 		_is_jumping = true
 		_has_left_ground = false
 		_is_landing = false
-		_body_animation_player.play("jump_start", 0.12)
+		_jump_start_elapsed = 0.0
+		_play_body_animation("jump_start", 0.12)
 	_jump_requested = false
 
 	if not grounded_before_move:
@@ -2053,6 +2299,6 @@ func _physics_process(delta: float) -> void:
 			_is_jumping = false
 			_has_left_ground = false
 			_is_landing = true
-			_body_animation_player.play("jump_land", 0.16)
+			_play_body_animation("jump_land", 0.16)
 
 	_update_player_animation(delta)
