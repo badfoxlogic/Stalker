@@ -7,7 +7,7 @@ Language: GDScript
 Launch:
 - Double-click Play.bat to run the game.
 - Double-click Editor.bat to open the project in the Godot editor.
-- Godot is installed separately at ..\GODOT\Godot_v4.8-stable_win64.exe, relative to the project directory.
+- The launch scripts first look for ..\GODOT\Godot_v4.8-stable_win64.exe relative to the project directory, then use ..\..\TOOLS\Godot_4.8\Godot_v4.8-stable_win64.exe as the alternate installation path.
 
 Audio output startup:
 - The main menu checks AudioServer.get_driver_name() and AudioServer.get_output_device_list() during startup.
