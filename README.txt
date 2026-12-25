@@ -116,7 +116,7 @@ Gameplay pause and exit:
 Project structure:
 - scenes/main_menu.tscn — localized startup audio warning, two splash screens, main menu, language picker, and settings.
 - scenes/battlefield.tscn — trench battlefield and the current main playable scene.
-- scenes/pripyat_city.tscn — default visual-development scene with an elevated rooftop view of the abandoned city, Ferris wheel, residential towers, civic buildings, and leafless forest.
+- scenes/pripyat_city.tscn — separate visual-development scene with an elevated rooftop view of the abandoned city, Ferris wheel, residential towers, civic buildings, and leafless forest.
 - scripts/graphics_settings.gd — graphics profiles and persistence.
 - scripts/game_settings.gd — language, master audio, keyboard/gamepad InputMap bindings, and settings persistence.
 - scripts/main_menu.gd — localized menus, audio warning, language flags, graphics/audio/control settings, input remapping, keyboard navigation, and quit confirmation.
@@ -128,7 +128,7 @@ Project structure:
 - scripts/pripyat_city.gd — Pripyat city composition with overcast HDRI lighting, imported 1K modular plaster/window/cornice/base modules, 816 front and 816 side windows, 113 balconies, damaged glazing, panel seams, concrete water streaks, 92 AC units, drainage pipes, roof ventilation, water tanks, antennas, 2K/1K PBR concrete/asphalt/bark/forest-floor textures, tapered trees with radial branches, batched dry-leaf patches, roadway puddles, animated ground mist, smoke, rain, filmic tonemapping, corrected unit-length architectural rods, corrected foreground roof parapet elevations, a 25-metre open observation deck with four steel support legs, a clean downward city panorama view, and a medium-quality city preview profile.
 - assets/environment/pripyat/ — six Poly Haven CC0 PBR texture sets for concrete, painted plaster, asphalt, tree bark, forest soil, and dry leaves; building and road maps are 2K, forest maps are 1K, and each set includes albedo, OpenGL normal, roughness, and AO maps; includes the 2K overcast HDRI panorama.
 - assets/environment/facades/modular_urban_apartments_facade/ — 1K Poly Haven CC0 glTF modular apartment facade kit with 147 imported modules and 12 PBR texture maps.
-- Play.bat — launches the default Pripyat visual-development scene using the Mobile renderer.
+- Play.bat — launches the main menu and trench gameplay flow using the Mobile renderer.
 - PlayCity.bat — launches the standalone Pripyat city scene using the Mobile renderer.
 - PlayGame.bat — launches the original main menu and trench gameplay flow using the Mobile renderer.
 - assets/fonts/RobotoCondensed.ttf — bundled Latin and Cyrillic interface font (SIL Open Font License 1.1).

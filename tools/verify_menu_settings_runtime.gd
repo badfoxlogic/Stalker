@@ -10,6 +10,10 @@ func _initialize() -> void:
 
 ## Validates language flags, translated settings categories, audio controls, input remapping, and saved settings isolation.
 func _verify() -> void:
+	if ProjectSettings.get_setting("application/run/main_scene") != "res://scenes/main_menu.tscn":
+		_fail("The project default scene does not open the main menu.")
+		return
+
 	var original_settings := FileAccess.get_file_as_bytes(SETTINGS_PATH) if FileAccess.file_exists(SETTINGS_PATH) else PackedByteArray()
 	var had_settings_file := FileAccess.file_exists(SETTINGS_PATH)
 	var game_settings := root.get_node("GameSettings")

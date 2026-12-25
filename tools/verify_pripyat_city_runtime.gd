@@ -153,8 +153,8 @@ func _verify() -> void:
 	if ProjectSettings.get_setting("rendering/renderer/rendering_method") != "mobile":
 		_fail("The project does not use the Mobile renderer.")
 		return
-	if ProjectSettings.get_setting("application/run/main_scene") != "res://scenes/pripyat_city.tscn":
-		_fail("The project default scene does not open the Pripyat city preview.")
+	if ProjectSettings.get_setting("application/run/main_scene") != "res://scenes/main_menu.tscn":
+		_fail("The project default scene does not open the main menu.")
 		return
 
 	var concrete_material := city.get("_concrete_material") as StandardMaterial3D
