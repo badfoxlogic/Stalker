@@ -5,7 +5,8 @@ Renderer: Compatibility (OpenGL 3.3)
 Language: GDScript
 
 Launch:
-- Double-click Play.bat to run the game.
+- Double-click Play.bat to run the current main menu and battlefield flow.
+- Double-click PlayCity.bat to launch the standalone Pripyat-inspired city panorama.
 - Double-click Editor.bat to open the project in the Godot editor.
 - The launch scripts first look for ..\GODOT\Godot_v4.8-stable_win64.exe relative to the project directory, then use ..\..\TOOLS\Godot_4.8\Godot_v4.8-stable_win64.exe as the alternate installation path.
 
@@ -113,7 +114,8 @@ Gameplay pause and exit:
 
 Project structure:
 - scenes/main_menu.tscn — localized startup audio warning, two splash screens, main menu, language picker, and settings.
-- scenes/battlefield.tscn — first playable scene.
+- scenes/battlefield.tscn — trench battlefield and the current main playable scene.
+- scenes/pripyat_city.tscn — standalone abandoned-city panorama with the Ferris wheel, residential towers, civic buildings, and leafless forest.
 - scripts/graphics_settings.gd — graphics profiles and persistence.
 - scripts/game_settings.gd — language, master audio, keyboard/gamepad InputMap bindings, and settings persistence.
 - scripts/main_menu.gd — localized menus, audio warning, language flags, graphics/audio/control settings, input remapping, keyboard navigation, and quit confirmation.
@@ -122,6 +124,7 @@ Project structure:
 - scripts/player_controller.gd — smoothed movement aligned with the soldier's anatomical front, relaxed crouch and sprint locomotion, face-anchored camera, same-direction camera and spine/neck/head pitch, torso-anchored two-handed rifle IK with outward elbow poles and bounded torso pitch, camera-aligned ADS, survival status HUD, single-player pause, and multiplayer return-to-menu confirmation.
 - scripts/status_emblem.gd — isolated stationary side-view 3D player pose preview with live skeletal IK synchronization, matching AK-74M/AK-12 weapon transforms and active-slot visibility, condition ring, and localized radial damage flash.
 - scripts/battlefield.gd — battlefield geometry, generated PBR environment textures, soldier actors whose facing direction follows their patrol path, and localized gameplay hints.
+- scripts/pripyat_city.gd — procedural Pripyat city composition, weathered concrete materials, damaged windows, fire escapes, rooftop observation point, Ferris wheel, batched leafless forest, debris, and first-person player setup.
 - assets/fonts/RobotoCondensed.ttf — bundled Latin and Cyrillic interface font (SIL Open Font License 1.1).
 - assets/ui/flag_ru.svg and assets/ui/flag_en.svg — language selection flags.
 - tools/verify_audio_output_warning.gd — headless verification of the missing-audio warning, both splash screens, and the one-time startup flow across menu reloads.
@@ -135,6 +138,7 @@ Project structure:
 - tools/verify_ak74m_runtime.gd — headless validation of both first-person weapons, materials, geometry, orientation, and switching.
 - tools/verify_weapon_runtime.gd — headless validation of ADS shadow configuration, weapon reticles, movement scaling, fire modes, burst length, and ballistic spread.
 - tools/verify_combat_runtime.gd — headless validation of hitscan damage, soldier hit zones, magazine consumption, reload timing, and reserve ammunition.
+- tools/verify_pripyat_city_runtime.gd — headless validation of the city buildings, batched forest, Ferris wheel, overcast environment, and rooftop player spawn.
 - tools/verify_player_body_runtime.gd — headless validation of relaxed player and NPC stances, isolated side-view HUD preview, camera motion, ADS, weapon grip alignment, movement, and jumping.
 
 Current first-person weapons:
@@ -202,3 +206,4 @@ The story outline is intentionally not referenced by gameplay scripts or scenes.
 The trench terrain, earth walls, timber, and sandbags use seamless generated albedo and normal textures.
 The 24 trench floor boards share the floor surface height so the soldier boots stand on the walkable ground.
 The battlefield, tank, and UAV silhouettes remain prototype geometry.
+The Pripyat city panorama uses procedural geometry and generated concrete textures; its architecture, Ferris wheel, and leafless forest are scene-local resources with no external model dependencies.
