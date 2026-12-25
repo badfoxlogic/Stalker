@@ -1059,8 +1059,7 @@ func _start_weapon_fire() -> void:
 					return
 				_burst_shot_index = 0
 				if _fire_weapon_round(0):
-					_burst_shots_remaining = mini(BURST_SHOT_COUNT, available_rounds) - 1
-					_burst_shot_timer = BURST_SHOT_INTERVAL if _burst_shots_remaining > 0 else 0.0
+					_schedule_burst_shots(available_rounds)
 		FireMode.AUTOMATIC:
 			_fire_held = true
 			if _fire_cooldown <= 0.0 and not _fire_weapon_round():
@@ -1081,32 +1080,8 @@ func _fire_weapon_round(burst_index: int = 0) -> bool:
 	_refresh_ammunition_hud()
 	_play_weapon_fire_feedback()
 
-	var shot_spread := lerpf(HIPFIRE_BASE_SPREAD, ADS_BASE_SPREAD, _aim_blend)
-	match _fire_mode:
-		FireMode.SINGLE:
-			_shots_in_sequence = 1
-		FireMode.BURST:
-			_shots_in_sequence = burst_index + 1
-			shot_spread += float(burst_index) * BURST_SPREAD_INCREMENT
-		FireMode.AUTOMATIC:
-			if _shot_sequence_reset_timer <= 0.0:
-				_shots_in_sequence = 0
-			_shots_in_sequence += 1
-			shot_spread += float(_shots_in_sequence - 1) * AUTOMATIC_SPREAD_INCREMENT
-			shot_spread = minf(shot_spread, AUTOMATIC_SPREAD_LIMIT)
-
-	_last_shot_spread = shot_spread
-	var camera_basis := _camera.global_transform.basis.orthonormalized()
-	var forward := -camera_basis.z
-	var right := camera_basis.x
-	var up := camera_basis.y
-	var radial_distance := sqrt(_shot_rng.randf()) * tan(shot_spread)
-	var radial_angle := _shot_rng.randf_range(0.0, TAU)
-	_last_shot_direction = (
-		forward +
-		right * radial_distance * cos(radial_angle) +
-		up * radial_distance * sin(radial_angle)
-	).normalized()
+	_last_shot_spread = _calculate_shot_spread(burst_index)
+	_last_shot_direction = _create_shot_direction(_last_shot_spread)
 	_shot_directions.append(_last_shot_direction)
 	if _shot_directions.size() > 48:
 		_shot_directions.pop_front()
@@ -1145,6 +1120,48 @@ func _fire_weapon_round(burst_index: int = 0) -> bool:
 	_fire_cooldown = FIRE_INTERVAL
 	_shot_sequence_reset_timer = SPREAD_SEQUENCE_RESET_TIME
 	return true
+
+
+## Calculates the active fire mode spread and advances the current shot sequence.
+func _calculate_shot_spread(burst_index: int = 0) -> float:
+	var shot_spread := lerpf(HIPFIRE_BASE_SPREAD, ADS_BASE_SPREAD, _aim_blend)
+	match _fire_mode:
+		FireMode.SINGLE:
+			_shots_in_sequence = 1
+		FireMode.BURST:
+			_shots_in_sequence = burst_index + 1
+			shot_spread += float(burst_index) * BURST_SPREAD_INCREMENT
+		FireMode.AUTOMATIC:
+			if _shot_sequence_reset_timer <= 0.0:
+				_shots_in_sequence = 0
+			_shots_in_sequence += 1
+			shot_spread += float(_shots_in_sequence - 1) * AUTOMATIC_SPREAD_INCREMENT
+			shot_spread = minf(shot_spread, AUTOMATIC_SPREAD_LIMIT)
+	return shot_spread
+
+
+## Samples a normalized camera-relative hitscan direction inside the supplied spread cone.
+func _create_shot_direction(shot_spread: float) -> Vector3:
+	assert(_camera != null, "A hitscan direction requires the active first-person camera.")
+	var camera_basis := _camera.global_transform.basis.orthonormalized()
+	var forward := -camera_basis.z
+	var right := camera_basis.x
+	var up := camera_basis.y
+	var radial_distance := sqrt(_shot_rng.randf()) * tan(shot_spread)
+	var radial_angle := _shot_rng.randf_range(0.0, TAU)
+	return (
+		forward +
+		right * radial_distance * cos(radial_angle) +
+		up * radial_distance * sin(radial_angle)
+	).normalized()
+
+
+## Initializes the index, remaining round count, and interval for the shots after a burst trigger round.
+func _schedule_burst_shots(available_rounds: int) -> void:
+	assert(available_rounds > 0 and available_rounds <= WEAPON_MAGAZINE_CAPACITY)
+	_burst_shot_index = 0
+	_burst_shots_remaining = mini(BURST_SHOT_COUNT, available_rounds) - 1
+	_burst_shot_timer = BURST_SHOT_INTERVAL if _burst_shots_remaining > 0 else 0.0
 
 
 ## Cycles single fire, three-round burst, and automatic fire and displays the selected mode.

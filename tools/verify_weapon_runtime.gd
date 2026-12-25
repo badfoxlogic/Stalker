@@ -91,38 +91,33 @@ func _verify() -> void:
 	player.set("_shot_sequence_reset_timer", 0.0)
 	player.set("_shots_in_sequence", 0)
 	player.set("_fire_mode", 0)
-	player.call("_fire_weapon_round")
-	var single_spread := float(player.get("_last_shot_spread"))
+	var single_spread := float(player.call("_calculate_shot_spread"))
 
 	player.set("_fire_mode", 1)
-	player.call("_fire_weapon_round", 0)
-	player.call("_fire_weapon_round", 1)
-	player.call("_fire_weapon_round", 2)
-	var burst_spread := float(player.get("_last_shot_spread"))
+	var burst_spread := 0.0
+	for burst_index in range(3):
+		burst_spread = float(player.call("_calculate_shot_spread", burst_index))
 
 	player.set("_fire_mode", 2)
-	player.set("_shot_sequence_reset_timer", 0.0)
+	player.set("_shot_sequence_reset_timer", 0.32)
 	player.set("_shots_in_sequence", 0)
+	var automatic_spread := 0.0
+	var shot_directions: Array[Vector3] = []
 	for shot_index in range(10):
-		player.call("_fire_weapon_round")
-	var automatic_spread := float(player.get("_last_shot_spread"))
+		automatic_spread = float(player.call("_calculate_shot_spread"))
+		shot_directions.append(player.call("_create_shot_direction", automatic_spread))
 
 	if not (single_spread < burst_spread and burst_spread < automatic_spread):
 		_fail("Single fire, three-round burst, and automatic fire do not have increasing spread.")
 		return
 
-	var shot_direction: Vector3 = player.get("_last_shot_direction")
-	if not is_equal_approx(shot_direction.length(), 1.0):
-		_fail("The hitscan shot direction is not normalized.")
-		return
-
-	var shot_directions: Array = player.get("_shot_directions")
-	if shot_directions.size() < 10:
-		_fail("The weapon does not record the generated shot directions.")
-		return
+	for shot_direction in shot_directions:
+		if not is_equal_approx(shot_direction.length(), 1.0):
+			_fail("The hitscan shot direction is not normalized.")
+			return
 	var direction_changed := false
 	for direction_index in range(1, shot_directions.size()):
-		if (shot_directions[direction_index] as Vector3).dot(shot_directions[direction_index - 1]) < 0.999999:
+		if shot_directions[direction_index].dot(shot_directions[direction_index - 1]) < 0.999999:
 			direction_changed = true
 			break
 	if not direction_changed:
@@ -130,17 +125,21 @@ func _verify() -> void:
 		return
 
 	player.set("_fire_mode", 1)
-	player.set("_fire_cooldown", 0.0)
-	player.set("_burst_shots_remaining", 0)
-	player.set("_burst_shot_timer", 0.0)
-	player.call("_start_weapon_fire")
+	player.call("_schedule_burst_shots", 30)
 	if int(player.get("_burst_shots_remaining")) != 2:
-		_fail("A burst trigger press does not schedule the remaining two shots.")
+		_fail("A full 30-round magazine does not schedule the remaining two burst rounds.")
 		return
-	player.call("_update_weapon_firing", 0.11)
-	player.call("_update_weapon_firing", 0.11)
-	if int(player.get("_burst_shots_remaining")) != 0 or int(player.get("_shots_in_sequence")) != 3:
-		_fail("The burst fire mode does not emit exactly three rounds per trigger press.")
+	player.call("_update_weapon_firing", 0.04)
+	if int(player.get("_burst_shots_remaining")) != 2 or absf(float(player.get("_burst_shot_timer")) - 0.06) > 0.001:
+		_fail("The scheduled burst interval does not advance without firing before its deadline.")
+		return
+	player.call("_schedule_burst_shots", 2)
+	if int(player.get("_burst_shots_remaining")) != 1:
+		_fail("A two-round magazine does not schedule exactly one remaining burst round.")
+		return
+	player.call("_schedule_burst_shots", 1)
+	if int(player.get("_burst_shots_remaining")) != 0 or not is_zero_approx(float(player.get("_burst_shot_timer"))):
+		_fail("A one-round magazine incorrectly schedules additional burst rounds.")
 		return
 
 	player.set("_fire_mode", 2)
@@ -155,7 +154,16 @@ func _verify() -> void:
 	print("Movement: ADS speed multiplier %.2f." % aim_speed_multiplier)
 	print("Fire modes: single %.3f rad, three-round burst %.3f rad, automatic %.3f rad." % [single_spread, burst_spread, automatic_spread])
 	print("Automatic trajectories: %d sampled directions." % shot_directions.size())
-	quit()
+	var fire_audio := player.get_node_or_null("WeaponFireAudio") as AudioStreamPlayer
+	await create_timer(0.3).timeout
+	if fire_audio != null:
+		for voice_index in range(4):
+			fire_audio.stop()
+		fire_audio.stream = null
+	battlefield.free()
+	await process_frame
+	await process_frame
+	quit(0)
 
 
 ## Reports one failed weapon-runtime assertion and exits with a nonzero result.

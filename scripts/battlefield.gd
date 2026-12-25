@@ -3,12 +3,14 @@ extends Node3D
 const PLAYER_SPAWN_POSITION := Vector3(0.0, -1.74, 12.0)
 const TRENCH_FLOOR_SURFACE_Y := -1.75
 const PLAYER_BODY_SCALE := 0.90
+const TRENCH_PATROL_POINTS: Array[Vector3] = [
+	Vector3(1.1, -1.74, -34.0),
+	Vector3(1.1, -1.74, -18.0)
+]
 
 var _elapsed_time := 0.0
 var _drones: Array[Node3D] = []
 var _drone_origins: Array[Vector3] = []
-var _patrolling_soldier: Node3D
-var _patrol_origin := Vector3(1.1, -1.74, -32.0)
 
 
 ## Builds the battlefield, textured trench, animated soldiers, player, and first-person HUD.
@@ -25,7 +27,7 @@ func _ready() -> void:
 	GraphicsSettings.apply_quality()
 
 
-## Advances drone flight paths and the patrol soldier route.
+## Advances the battlefield drone flight paths while soldier movement runs through its AI controllers.
 func _process(delta: float) -> void:
 	_elapsed_time += delta
 	for index in range(_drones.size()):
@@ -34,12 +36,6 @@ func _process(delta: float) -> void:
 		drone.position.x = origin.x + sin(_elapsed_time * 0.34 + float(index)) * 3.2
 		drone.position.y = origin.y + sin(_elapsed_time * 0.7 + float(index)) * 0.35
 		drone.rotation.y += delta * 0.18
-
-	if _patrolling_soldier != null:
-		var phase := _elapsed_time * 0.24
-		var travel_direction := cos(phase)
-		_patrolling_soldier.position = _patrol_origin + Vector3(0.0, 0.0, sin(phase) * 3.0)
-		_patrolling_soldier.rotation.y = PI if travel_direction >= 0.0 else 0.0
 
 
 ## Creates the sky, ambient lighting, fog, and shadow-casting directional light.
@@ -262,7 +258,7 @@ func _create_drone(origin: Vector3) -> void:
 	_drone_origins.append(origin)
 
 
-## Creates full-body skeletal soldier actors that use the same animation library as the player.
+## Creates the trench guard and the two-waypoint patrol soldier with dedicated AI controllers.
 func _build_soldier_actors() -> void:
 	var soldier_group := Node3D.new()
 	soldier_group.name = "SoldierActors"
@@ -272,18 +268,20 @@ func _build_soldier_actors() -> void:
 		soldier_group,
 		"TrenchGuard",
 		Vector3(-1.1, PLAYER_SPAWN_POSITION.y, -12.0),
-		"idle"
+		[],
+		0.0
 	)
-	_patrolling_soldier = _create_soldier_actor(
+	_create_soldier_actor(
 		soldier_group,
 		"TrenchPatrol",
-		_patrol_origin,
-		"walk"
+		TRENCH_PATROL_POINTS[0],
+		TRENCH_PATROL_POINTS,
+		0.9
 	)
 
 
-## Instantiates a complete soldier body and starts its requested looping skeletal animation.
-func _create_soldier_actor(parent: Node3D, actor_name: String, actor_position: Vector3, animation_name: String) -> Node3D:
+## Instantiates a complete damageable soldier body and attaches its configured awareness and movement controller.
+func _create_soldier_actor(parent: Node3D, actor_name: String, actor_position: Vector3, patrol_points: Array[Vector3], patrol_speed: float) -> Node3D:
 	var body_scene := load("res://assets/characters/soldier_bamen.glb") as PackedScene
 	if body_scene == null:
 		push_error("Unable to load the soldier actor body model.")
@@ -317,31 +315,36 @@ func _create_soldier_actor(parent: Node3D, actor_name: String, actor_position: V
 		push_error("The soldier actor model does not contain its AnimationPlayer.")
 		return actor
 
-	for locomotion_animation in ["idle", "walk", "run"]:
-		if animation_player.has_animation(locomotion_animation):
-			animation_player.get_animation(locomotion_animation).loop_mode = Animation.LOOP_LINEAR
-		else:
-			push_error("The soldier actor is missing its locomotion animation: %s" % locomotion_animation)
-
-	if not animation_player.has_animation(animation_name):
-		push_error("The soldier actor is missing its requested animation: %s" % animation_name)
+	var ai_script := load("res://scripts/soldier_ai.gd") as Script
+	if ai_script == null:
+		push_error("Unable to load the soldier awareness and movement controller.")
 		return actor
-
-	animation_player.play(animation_name)
-	if animation_name == "idle":
-		animation_player.seek(0.2, true)
-	if animation_name == "walk":
-		animation_player.speed_scale = 0.72
+	var soldier_ai := Node.new()
+	soldier_ai.name = "SoldierAI"
+	soldier_ai.set_script(ai_script)
+	soldier_ai.call("configure", patrol_points, patrol_speed)
+	actor.add_child(soldier_ai)
 	return actor
 
 
-## Creates the player at the trench floor and attaches the first-person controller.
+## Creates the player at the trench floor and assigns it as the awareness target for every soldier.
 func _spawn_player() -> void:
 	var player := CharacterBody3D.new()
 	player.name = "Player"
 	player.set_script(load("res://scripts/player_controller.gd"))
 	player.position = PLAYER_SPAWN_POSITION
 	add_child(player)
+
+	var soldiers := get_tree().get_nodes_in_group("damageable_soldiers")
+	if soldiers.is_empty():
+		push_error("The battlefield does not contain any AI-controlled soldiers.")
+		return
+	for soldier in soldiers:
+		var soldier_ai := soldier.get_node_or_null("SoldierAI") as Node
+		if soldier_ai == null:
+			push_error("The battlefield soldier does not contain its AI controller: %s" % soldier.name)
+			continue
+		soldier_ai.call("set_player_target", player)
 
 
 ## Creates the first-person crosshair and displays localized movement, aiming, jump, and pause shortcuts.

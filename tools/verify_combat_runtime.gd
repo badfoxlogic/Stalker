@@ -131,7 +131,15 @@ func _verify() -> void:
 	print("Headshots: triple base damage, target neutralization, and hitbox deactivation.")
 	print("Ammunition: one round consumed per shot; reload transfers 30 from a 120-round reserve.")
 	print("Weapon slots: AK-74M and AK-12 retain independent magazine and reserve counts.")
-	quit()
+	var fire_audio := player.get_node_or_null("WeaponFireAudio") as AudioStreamPlayer
+	await create_timer(0.3).timeout
+	if fire_audio != null:
+		fire_audio.stop()
+		fire_audio.stream = null
+	battlefield.free()
+	await process_frame
+	await process_frame
+	quit(0)
 
 
 ## Reports one failed combat assertion and exits with a nonzero result.

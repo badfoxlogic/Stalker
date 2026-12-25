@@ -314,29 +314,32 @@ func _verify() -> void:
 		if actor_skeleton == null or actor_skeleton.get_bone_count() != 78 or actor_animation_player == null:
 			_fail("A battlefield soldier is missing its complete skeletal body or animation player.")
 			return
-		if actor_animation_player.current_animation not in ["idle", "walk"]:
-			_fail("A battlefield soldier is not playing a skeletal locomotion animation.")
+		if actor_animation_player.current_animation not in ["idle", "walk", "aim_idle", "aim_run"]:
+			_fail("A battlefield soldier is not playing a supported AI locomotion animation.")
 			return
 
 	var patrol_actor := soldier_group.get_node_or_null("TrenchPatrol") as Node3D
 	var patrol_body := patrol_actor.get_node_or_null("SoldierBody") as Node3D if patrol_actor != null else null
-	if patrol_actor == null or patrol_body == null:
-		_fail("The battlefield patrol soldier is missing its animated body.")
+	var patrol_ai := patrol_actor.get_node_or_null("SoldierAI") as Node if patrol_actor != null else null
+	if patrol_actor == null or patrol_body == null or patrol_ai == null:
+		_fail("The battlefield patrol soldier is missing its body or AI controller.")
 		return
-	battlefield.set("_elapsed_time", 0.0)
-	battlefield.call("_process", 0.0)
+	patrol_ai.set_process(false)
 	var patrol_forward := (patrol_body.global_transform.basis * Vector3.BACK).normalized()
 	if patrol_forward.dot(Vector3.BACK) < 0.999:
-		_fail("The trench patrol does not face its positive-Z travel direction.")
+		_fail("The trench patrol does not face its positive-Z waypoint.")
 		return
-	battlefield.set("_elapsed_time", PI / 0.24)
-	battlefield.call("_process", 0.0)
+	var patrol_points: Array = patrol_ai.get("_patrol_points")
+	if patrol_points.size() != 2:
+		_fail("The trench patrol does not have its two authored route endpoints.")
+		return
+	patrol_actor.global_position = patrol_points[1]
+	patrol_ai.set("_patrol_target_index", 1)
+	patrol_ai.call("_update_ai", 0.1)
 	patrol_forward = (patrol_body.global_transform.basis * Vector3.BACK).normalized()
 	if patrol_forward.dot(Vector3.FORWARD) < 0.999:
-		_fail("The trench patrol does not face its negative-Z travel direction.")
+		_fail("The trench patrol does not face its negative-Z waypoint after reaching the route endpoint.")
 		return
-	battlefield.set("_elapsed_time", 0.0)
-	battlefield.call("_process", 0.0)
 
 	var floor_boards := get_nodes_in_group("textured_floor_boards")
 	if floor_boards.size() != EXPECTED_FLOOR_BOARD_COUNT:
