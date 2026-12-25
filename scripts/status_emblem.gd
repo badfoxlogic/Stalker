@@ -43,7 +43,7 @@ func _ready() -> void:
 	queue_redraw()
 
 
-## Creates the isolated orthographic side-view scene for the player's current skeletal and weapon poses.
+## Creates the isolated orthographic left-facing side-view scene for the player's current skeletal and weapon poses.
 func _create_preview_viewport() -> void:
 	var viewport_container := SubViewportContainer.new()
 	viewport_container.name = "PlayerPreviewContainer"

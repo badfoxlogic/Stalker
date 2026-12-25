@@ -105,7 +105,6 @@ enum CharacterCondition {
 }
 
 var _camera: Camera3D
-var _head_camera_attachment: BoneAttachment3D
 var _weapon_attachment: Node3D
 var _ads_hands_mesh: MeshInstance3D
 var _player_shadow_proxy: MeshInstance3D
@@ -682,17 +681,16 @@ func _update_look_skeleton() -> void:
 	_body_skeleton.force_update_all_bone_transforms()
 
 
-## Anchors the camera to the animated facial surface and blends the weapon between torso carry and camera-aligned ADS poses.
+## Positions the camera at a stable player-root eye height and blends the weapon between torso carry and camera-aligned ADS poses.
 func _update_first_person_camera_pose() -> void:
-	if _camera == null or _head_camera_attachment == null or _weapon_attachment == null or not _head_reference_ready:
+	if _camera == null or _weapon_attachment == null or not _head_reference_ready:
 		return
 
 	var player_basis := global_transform.basis.orthonormalized()
 	var head_pose := _body_skeleton.get_bone_global_pose(_head_bone_index)
 	var head_transform := _body_skeleton.global_transform * head_pose
-	var head_basis := head_transform.basis.orthonormalized()
-	var face_surface_position := head_transform * HEAD_FACE_SURFACE_POINT
-	var camera_position := face_surface_position + head_basis.z * HEAD_FACE_CAMERA_CLEARANCE
+	var camera_height := lerpf(1.68, 1.12, _crouch_blend)
+	var camera_position := global_position + global_transform.basis.y * camera_height - global_transform.basis.z * 0.18
 	var camera_basis := player_basis * Basis(Vector3.RIGHT, _camera_pitch + _recoil_pitch)
 	_camera.global_transform = Transform3D(camera_basis.orthonormalized(), camera_position)
 
@@ -726,11 +724,6 @@ func _update_first_person_camera_pose() -> void:
 
 ## Creates the face-anchored camera, the independently oriented weapon attachment, and the rifle view models.
 func _build_first_person_body() -> void:
-	_head_camera_attachment = BoneAttachment3D.new()
-	_head_camera_attachment.name = "FirstPersonHeadAttachment"
-	_head_camera_attachment.bone_name = "mixamorig_Head"
-	_body_skeleton.add_child(_head_camera_attachment)
-
 	_camera = Camera3D.new()
 	_camera.name = "FirstPersonCamera"
 	_camera.current = true
@@ -738,7 +731,7 @@ func _build_first_person_body() -> void:
 	_camera.near = 0.015
 	_camera.cull_mask = 3
 	_camera.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_ON
-	_head_camera_attachment.add_child(_camera)
+	add_child(_camera)
 
 	_weapon_attachment = Node3D.new()
 	_weapon_attachment.name = "WeaponPoseAttachment"

@@ -117,17 +117,13 @@ func _verify() -> void:
 		_fail("The player still contains a procedural box or capsule view mesh: %s." % _find_primitive_view_mesh(player))
 		return
 
-	var camera := player.get_node_or_null("PlayerBody/BamenMilitarySoldier/BamenMilitarySoldierRig/Skeleton3D/FirstPersonHeadAttachment/FirstPersonCamera") as Camera3D
-	var head_attachment := player.get("_head_camera_attachment") as BoneAttachment3D
-	if camera == null or head_attachment == null:
-		_fail("The first-person camera or its head-bone attachment is missing.")
+	var camera := player.get_node_or_null("FirstPersonCamera") as Camera3D
+	if camera == null:
+		_fail("The first-person camera is missing.")
 		return
 
-	if camera.top_level or camera.get_parent() != head_attachment or head_attachment.get_parent() != skeleton:
-		_fail("The first-person camera is not parented to the player's real head-bone attachment.")
-		return
-	if head_attachment.bone_name != "mixamorig_Head" or camera.cull_mask != 3:
-		_fail("The camera attachment does not target mixamorig_Head or render the world and player body layers.")
+	if camera.get_parent() != player or camera.top_level or camera.cull_mask != 3:
+		_fail("The first-person camera is not attached to the player root with the expected world and body layers.")
 		return
 	var ads_hands_mesh := player.get("_ads_hands_mesh") as MeshInstance3D
 	if ads_hands_mesh == null or ads_hands_mesh.mesh == null or ads_hands_mesh.mesh.get_surface_count() != 1:
@@ -143,21 +139,17 @@ func _verify() -> void:
 	player.call("_update_look_skeleton")
 	player.call("_update_first_person_camera_pose")
 	var script_constants: Dictionary = player.get_script().get_script_constant_map()
-	var face_surface_point: Vector3 = script_constants["HEAD_FACE_SURFACE_POINT"]
-	var face_camera_clearance: float = script_constants["HEAD_FACE_CAMERA_CLEARANCE"]
-	var head_transform := skeleton.global_transform * skeleton.get_bone_global_pose(skeleton.find_bone("mixamorig_Head"))
-	var head_basis := head_transform.basis.orthonormalized()
-	var expected_camera_position := head_transform * face_surface_point + head_basis.z * face_camera_clearance
+	var expected_camera_position := player.global_position + player.global_transform.basis.y * 1.68 - player.global_transform.basis.z * 0.18
 	if camera.global_position.distance_to(expected_camera_position) > 0.003:
-		_fail("The first-person camera is not positioned outside the facial surface anchor.")
+		_fail("The first-person camera is not positioned at the stable player-root eye height.")
 		return
 	var camera_forward := -camera.global_transform.basis.z.normalized()
 	if camera_forward.dot(character_forward) < 0.999:
 		_fail("The first-person camera does not look along the player's anatomical forward direction.")
 		return
 	var camera_rest_position_player: Vector3 = player.to_local(camera.global_position)
-	if camera_rest_position_player.y < 1.65 or camera_rest_position_player.y > 1.78 or camera_rest_position_player.z > -0.08:
-		_fail("The first-person camera eye position is not on the front surface of the face.")
+	if camera_rest_position_player.y < 1.65 or camera_rest_position_player.y > 1.70:
+		_fail("The first-person camera eye position is outside the standing eye-height range.")
 		return
 
 	var spine_index := skeleton.find_bone("mixamorig_Spine2")
@@ -366,26 +358,14 @@ func _verify() -> void:
 		_fail("Player horizontal movement does not select the relaxed walking animation.")
 		return
 
-	var head_index_for_walk := skeleton.find_bone("mixamorig_Head")
-	var head_before_walk := skeleton.global_transform * skeleton.get_bone_global_pose(head_index_for_walk)
-	var head_basis_before_walk := head_before_walk.basis.orthonormalized()
-	var camera_anchor_before_walk := head_before_walk.affine_inverse() * camera.global_position
+	var camera_position_before_walk := camera.global_position
 	body_animation_player.advance(0.25)
 	player.call("_process", 1.0 / 60.0)
-	var head_after_walk := skeleton.global_transform * skeleton.get_bone_global_pose(head_index_for_walk)
-	var head_basis_after_walk := head_after_walk.basis.orthonormalized()
-	var camera_anchor_after_walk := head_after_walk.affine_inverse() * camera.global_position
-	if head_after_walk.origin.distance_to(head_before_walk.origin) < 0.005:
-		_fail("The animated head does not move with the player's walking cycle.")
-		return
-	if Quaternion(head_basis_before_walk).angle_to(Quaternion(head_basis_after_walk)) > deg_to_rad(0.25):
-		_fail("The player's head orientation is not stabilized against the walking animation.")
-		return
-	if camera_anchor_after_walk.distance_to(camera_anchor_before_walk) > 0.003:
-		_fail("The first-person camera does not remain attached to the facial surface point.")
+	if camera.global_position.distance_to(camera_position_before_walk) > 0.003:
+		_fail("The first-person camera moves with the animated head during the walking cycle.")
 		return
 	if Quaternion(camera.global_transform.basis.orthonormalized()).angle_to(Quaternion(player.global_transform.basis.orthonormalized())) > deg_to_rad(0.05):
-		_fail("The first-person camera inherits head rotation from the walking animation.")
+		_fail("The first-person camera orientation differs from the player-root look direction.")
 		return
 
 	player.set("_is_sprinting", true)
@@ -397,6 +377,7 @@ func _verify() -> void:
 
 	player.set("_is_sprinting", false)
 	player.set("_is_crouching", true)
+	player.set("_crouch_blend", 1.0)
 	player.set("velocity", Vector3(1.0, 0.0, 0.0))
 	player.call("_update_player_animation")
 	if body_animation_player.current_animation != "crouch_walk":
@@ -411,18 +392,17 @@ func _verify() -> void:
 	body_animation_player.advance(0.25)
 	player.call("_update_look_skeleton")
 	player.call("_update_first_person_camera_pose")
-	var crouch_head_transform := skeleton.global_transform * skeleton.get_bone_global_pose(head_index_for_walk)
 	var crouch_camera_position := player.to_local(camera.global_position)
-	var crouch_face_position := crouch_head_transform * face_surface_point
-	var crouch_camera_expected := crouch_face_position + crouch_head_transform.basis.orthonormalized().z * face_camera_clearance
-	if camera_rest_position_player.y - crouch_camera_position.y < 0.35:
-		_fail("The face-anchored camera does not lower with the head during crouching.")
+	var crouch_camera_expected := player.global_position + player.global_transform.basis.y * 1.12 - player.global_transform.basis.z * 0.18
+	if camera_rest_position_player.y - crouch_camera_position.y < 0.50:
+		_fail("The stable player-root camera does not lower to crouched eye height.")
 		return
 	if camera.global_position.distance_to(crouch_camera_expected) > 0.003:
-		_fail("The crouched camera does not remain outside the facial surface.")
+		_fail("The crouched camera is not positioned at the player-root eye height.")
 		return
 
 	player.set("_is_crouching", false)
+	player.set("_crouch_blend", 0.0)
 	player.call("_update_player_animation")
 	if body_animation_player.current_animation != "idle":
 		_fail("Player idle movement does not select the aimed idle animation.")
@@ -580,9 +560,9 @@ func _verify() -> void:
 	if head_forward_down.dot(camera.global_transform.basis.z.normalized()) > -0.98:
 		_fail("Looking down rotates the preview soldier's head opposite to the camera gaze.")
 		return
-	var head_camera_down_position := current_head_transform * face_surface_point + current_head_transform.basis.orthonormalized().z * face_camera_clearance
-	if camera.global_position.distance_to(head_camera_down_position) > 0.003:
-		_fail("Looking down moves the camera away from the facial surface anchor.")
+	var camera_down_position := player.global_position + player.global_transform.basis.y * 1.68 - player.global_transform.basis.z * 0.18
+	if camera.global_position.distance_to(camera_down_position) > 0.003:
+		_fail("Looking down moves the camera away from the stable player-root eye position.")
 		return
 	var weapon_basis_after_look_down := ak74.global_transform.basis.orthonormalized()
 	var hip_weapon_pitch_down := Quaternion(weapon_basis_before_pitch).angle_to(Quaternion(weapon_basis_after_look_down))
@@ -624,9 +604,9 @@ func _verify() -> void:
 	if head_forward_up.dot(camera.global_transform.basis.z.normalized()) > -0.98:
 		_fail("Looking up rotates the preview soldier's head opposite to the camera gaze.")
 		return
-	var head_camera_up_position := head_transform_after_look_up * face_surface_point + head_transform_after_look_up.basis.orthonormalized().z * face_camera_clearance
-	if camera.global_position.distance_to(head_camera_up_position) > 0.003:
-		_fail("Looking up moves the camera away from the facial surface anchor.")
+	var camera_up_position := player.global_position + player.global_transform.basis.y * 1.68 - player.global_transform.basis.z * 0.18
+	if camera.global_position.distance_to(camera_up_position) > 0.003:
+		_fail("Looking up moves the camera away from the stable player-root eye position.")
 		return
 	var weapon_basis_after_look_up := ak74.global_transform.basis.orthonormalized()
 	var hip_weapon_pitch_range := Quaternion(weapon_basis_after_look_down).angle_to(Quaternion(weapon_basis_after_look_up))
@@ -797,7 +777,7 @@ func _verify() -> void:
 	print("Arms and legs: shoulder, upper arm, forearm, wrist, hips, knees, and ankles use the same soldier skeleton")
 	print("Hands: relaxed idle wrist orientation with ten articulated finger chains solved against weapon mesh contacts")
 	print("Hand alignment: both anatomical palm centers remain within 10 mm of their rifle grip contacts")
-	print("Head camera: BoneAttachment3D on mixamorig_Head, neutral eye anchor %.2f m high and %.2f m forward" % [camera_rest_position_player.y, -camera_rest_position_player.z])
+	print("Head camera: player-root anchor, stable eye height %.2f m and %.2f m forward" % [camera_rest_position_player.y, -camera_rest_position_player.z])
 	print("Head and torso pose: distributed anatomical mouse pitch across spine, neck, and head while stabilizing the facial camera anchor")
 	print("Weapon pose: hip fire follows the upper torso; ADS follows the camera look direction")
 	print("Camera visibility: hip fire renders the full body; ADS renders the world, isolated skinned hands, and active weapon")
