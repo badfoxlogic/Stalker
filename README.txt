@@ -98,7 +98,7 @@ Weapon handling:
 - Camera-origin hitscan shots resolve against world geometry and soldier hitboxes. Soldier head hits deal three times the weapon's base damage; torso and pelvis hits use base damage.
 - Confirmed hits display damage feedback above the target and a localized hit confirmation on the player HUD. Neutralized soldiers stop their animation and no longer accept damage.
 - Both first-person rifles play a shared generated shot sound and render barrel-attached emissive muzzle flashes with 55 ms light pulses.
-- Trench soldiers patrol authored waypoints, detect the player within their forward view, hear player weapon reports within 55 metres, pursue the last known position, and enter an aim-ready stance within 10 metres. NPC firing and ragdoll death physics are not connected yet.
+- Trench soldiers carry a visible AK-74M mounted to the right-hand bone with its authored PBR material and a muzzle marker. The imported 0.633-second one-shot shoot animation drives the soldier's right wrist and the attached rifle. Soldiers patrol authored waypoints, detect the player within their forward view, hear player weapon reports within 55 metres, pursue the last known position, and enter an aim-ready stance within 10 metres. NPC weapon attacks and ragdoll death physics are not connected yet.
 Menu keyboard controls:
 - Up/Down arrows move focus through menu buttons and settings controls.
 - Enter activates the focused button or opens the focused parameter selector.
@@ -123,10 +123,10 @@ Project structure:
 - scripts/main_menu.gd — localized menus, audio warning, language flags, graphics/audio/control settings, input remapping, keyboard navigation, and quit confirmation.
 - scripts/weapon_crosshair.gd — weapon-specific ADS reticle geometry, visibility, and spread response.
 - scripts/soldier_target.gd — soldier health, head/torso/pelvis hitboxes, damage feedback, and neutralized state.
-- scripts/soldier_ai.gd — 28-metre forward vision, 55-metre gunfire awareness, two-point trench patrol, last-known-position pursuit, 10-metre aim-ready engagement, and neutralized state.
+- scripts/soldier_ai.gd — 28-metre forward vision, 55-metre gunfire awareness, two-point trench patrol, last-known-position pursuit, 10-metre aim-ready engagement, one-shot firing animation contract, and neutralized state.
 - scripts/player_controller.gd — smoothed movement aligned with the soldier's anatomical front, relaxed crouch and sprint locomotion, face-anchored camera, same-direction camera and spine/neck/head pitch, torso-anchored two-handed rifle IK with outward elbow poles and bounded torso pitch, camera-aligned ADS, scene-specific clean city panorama camera mode, survival status HUD, single-player pause, and multiplayer return-to-menu confirmation.
 - scripts/status_emblem.gd — isolated stationary side-view 3D player pose preview with live skeletal IK synchronization, matching AK-74M/AK-12 weapon transforms and active-slot visibility, condition ring, and localized radial damage flash.
-- scripts/battlefield.gd — battlefield geometry, generated PBR environment textures, AI-controlled trench guard and patrol soldier, and localized gameplay hints.
+- scripts/battlefield.gd — battlefield geometry, generated PBR environment textures, AI-controlled trench guard and patrol soldier, right-hand AK-74M mounting, and localized gameplay hints.
 - scripts/pripyat_city.gd — Pripyat city composition with overcast HDRI lighting, imported 1K modular plaster/window/cornice/base modules, 816 front and 816 side windows, 113 balconies, damaged glazing, panel seams, concrete water streaks, 92 AC units, drainage pipes, roof ventilation, water tanks, antennas, 2K/1K PBR concrete/asphalt/bark/forest-floor textures, tapered trees with radial branches, batched dry-leaf patches, roadway puddles, animated ground mist, smoke, rain, filmic tonemapping, corrected unit-length architectural rods, corrected foreground roof parapet elevations, a 25-metre open observation deck with four steel support legs, a clean downward city panorama view, and a medium-quality city preview profile.
 - assets/environment/pripyat/ — six Poly Haven CC0 PBR texture sets for concrete, painted plaster, asphalt, tree bark, forest soil, and dry leaves; building and road maps are 2K, forest maps are 1K, and each set includes albedo, OpenGL normal, roughness, and AO maps; includes the 2K overcast HDRI panorama.
 - assets/environment/facades/modular_urban_apartments_facade/ — 1K Poly Haven CC0 glTF modular apartment facade kit with 147 imported modules and 12 PBR texture maps.
@@ -146,6 +146,7 @@ Project structure:
 - design/ASSET_CREDITS.md — third-party asset sources and licences.
 - tools/verify_ak74m_runtime.gd — headless validation of both first-person weapons, materials, geometry, orientation, and switching.
 - tools/verify_soldier_ai_runtime.gd — headless verification of soldier patrol, visual recognition, gunfire awareness, pursuit, engagement, and neutralized state.
+- tools/verify_soldier_weapon_runtime.gd — headless verification of both AK-74M hand attachments, PBR geometry, muzzle alignment, palm contact, and imported aim/shoot animation transforms.
 - tools/verify_weapon_runtime.gd — headless validation of ADS shadow configuration, weapon reticles, movement scaling, fire modes, burst length, and ballistic spread.
 - tools/verify_combat_runtime.gd — headless validation of hitscan damage, soldier hit zones, magazine consumption, reload timing, and reserve ammunition.
 - tools/verify_pripyat_city_runtime.gd — headless validation of city architecture, front and side window modules, facade MultiMesh batching, balconies, damaged glazing, AC units, roof equipment, water tanks, antennas, bark and forest-floor PBR maps, leaf-litter instancing, puddles, rain, fog sheets, smoke emitters, graphics profiles, rod lengths, roof parapet elevations, clean camera visibility layers, and the elevated observation deck panorama.

@@ -47,7 +47,7 @@ func configure(patrol_points: Array[Vector3], patrol_speed: float) -> void:
 	state = State.PATROL if _patrol_points.size() == 2 else State.IDLE
 
 
-## Resolves the soldier actor and animation player, then prepares its patrol or guard stance.
+## Resolves the soldier actor and validates its locomotion and one-shot firing animations.
 func _ready() -> void:
 	_actor = get_parent() as Node3D
 	if _actor == null:
@@ -67,6 +67,13 @@ func _ready() -> void:
 			push_error("Soldier AI requires its locomotion animation: %s." % animation_name)
 			return
 		_animation_player.get_animation(animation_name).loop_mode = Animation.LOOP_LINEAR
+
+	if not _animation_player.has_animation("shoot"):
+		push_error("Soldier AI requires its authored firing animation.")
+		return
+	if _animation_player.get_animation("shoot").loop_mode != Animation.LOOP_NONE:
+		push_error("The soldier firing animation must use one-shot playback.")
+		return
 
 	if _patrol_points.size() == 2:
 		_actor.rotation.y = PI

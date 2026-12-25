@@ -12,7 +12,8 @@
 ## Weapon fire feedback
 - [x] Attach a timed emissive muzzle flash and light pulse to the imported AK-74M and AK-12 muzzle positions, play the rifle shot audio on every fired round, and verify both weapons through deterministic runtime checks.
 
-## Soldier awareness and movement
+## Soldier awareness, equipment, and movement
 - [x] Add a two-point trench patrol, 28-metre forward-view player detection, 55-metre player gunfire awareness, last-known-position pursuit, 10-metre aim-ready engagement stance, and a neutralized stop. Verify every state transition with deterministic runtime checks.
-- [ ] Add visible weapons and an authored firing animation to the soldier rig before implementing NPC weapon attacks.
+- [x] Mount the imported AK-74M to each soldier's right-hand bone with shared PBR material, palm-aligned grip, muzzle marker, and the imported one-shot 0.633-second `shoot` clip. Verify both weapon mounts, aim alignment, and firing animation through deterministic transform checks.
+- [ ] Connect NPC weapon-fire timing, muzzle feedback, audio, and player damage.
 - [ ] Add ragdoll death physics for neutralized soldiers.

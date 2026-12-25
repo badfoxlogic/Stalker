@@ -3,6 +3,10 @@ extends Node3D
 const PLAYER_SPAWN_POSITION := Vector3(0.0, -1.74, 12.0)
 const TRENCH_FLOOR_SURFACE_Y := -1.75
 const PLAYER_BODY_SCALE := 0.90
+const SOLDIER_RIG_UNITS_PER_METER := 100.0
+const SOLDIER_RIGHT_PALM_CENTER := Vector3(0.0, 4.8, -0.15)
+const SOLDIER_AK74M_RIGHT_GRIP_IN_SOCKET := Vector3(0.0, -0.085, -0.19)
+const SOLDIER_AK74M_MUZZLE := Vector3(0.0, 0.0, -0.471)
 const TRENCH_PATROL_POINTS: Array[Vector3] = [
 	Vector3(1.1, -1.74, -34.0),
 	Vector3(1.1, -1.74, -18.0)
@@ -280,7 +284,7 @@ func _build_soldier_actors() -> void:
 	)
 
 
-## Instantiates a complete damageable soldier body and attaches its configured awareness and movement controller.
+## Instantiates a damageable soldier with its mounted rifle and configured awareness and movement controller.
 func _create_soldier_actor(parent: Node3D, actor_name: String, actor_position: Vector3, patrol_points: Array[Vector3], patrol_speed: float) -> Node3D:
 	var body_scene := load("res://assets/characters/soldier_bamen.glb") as PackedScene
 	if body_scene == null:
@@ -307,6 +311,10 @@ func _create_soldier_actor(parent: Node3D, actor_name: String, actor_position: V
 	soldier_body.name = "SoldierBody"
 	soldier_body.rotation.y = PI
 	soldier_body.scale = Vector3.ONE * PLAYER_BODY_SCALE
+	if not _attach_soldier_rifle(soldier_body):
+		soldier_body.free()
+		actor.queue_free()
+		return null
 	actor.add_child(soldier_body)
 	parent.add_child(actor)
 
@@ -325,6 +333,61 @@ func _create_soldier_actor(parent: Node3D, actor_name: String, actor_position: V
 	soldier_ai.call("configure", patrol_points, patrol_speed)
 	actor.add_child(soldier_ai)
 	return actor
+
+
+## Mounts the AK-74M on the soldier's right-hand bone and exposes its muzzle attachment.
+func _attach_soldier_rifle(soldier_body: Node3D) -> bool:
+	var skeleton := soldier_body.get_node_or_null("BamenMilitarySoldier/BamenMilitarySoldierRig/Skeleton3D") as Skeleton3D
+	if skeleton == null:
+		push_error("The soldier body does not contain its imported Skeleton3D.")
+		return false
+
+	var right_hand := skeleton.get_node_or_null("mixamorig_RightHand") as BoneAttachment3D
+	if right_hand == null or right_hand.bone_name != "mixamorig_RightHand":
+		push_error("The soldier rig does not contain its right-hand bone attachment.")
+		return false
+
+	var weapon_socket := right_hand.get_node_or_null("WeaponSocket") as Node3D
+	if weapon_socket == null or not weapon_socket.get_children().is_empty():
+		push_error("The soldier right hand does not contain an empty WeaponSocket.")
+		return false
+
+	var weapon_scene := load("res://assets/weapons/ak74m_fjh_geometry.glb") as PackedScene
+	var weapon_material := load("res://assets/weapons/ak74m_material.tres") as StandardMaterial3D
+	if weapon_scene == null:
+		push_error("Unable to load the soldier AK-74M model.")
+		return false
+	if weapon_material == null:
+		push_error("Unable to load the soldier AK-74M PBR material.")
+		return false
+
+	var rifle := weapon_scene.instantiate() as Node3D
+	if rifle == null:
+		push_error("The soldier AK-74M model does not have a Node3D root.")
+		return false
+
+	var weapon_meshes := rifle.find_children("*", "MeshInstance3D", true, false)
+	if weapon_meshes.size() != 36:
+		push_error("The soldier AK-74M model requires 36 mesh nodes, received %d." % weapon_meshes.size())
+		rifle.free()
+		return false
+
+	for mesh_node in weapon_meshes:
+		var mesh_instance := mesh_node as MeshInstance3D
+		mesh_instance.material_override = weapon_material
+
+	weapon_socket.position = SOLDIER_RIGHT_PALM_CENTER - SOLDIER_AK74M_RIGHT_GRIP_IN_SOCKET * SOLDIER_RIG_UNITS_PER_METER
+	weapon_socket.rotation = Vector3(0.0, PI, 0.0)
+	weapon_socket.scale = Vector3.ONE * SOLDIER_RIG_UNITS_PER_METER
+
+	rifle.name = "AK74M"
+	weapon_socket.add_child(rifle)
+
+	var muzzle := Marker3D.new()
+	muzzle.name = "Muzzle"
+	muzzle.position = SOLDIER_AK74M_MUZZLE
+	rifle.add_child(muzzle)
+	return true
 
 
 ## Creates the player at the trench floor and assigns it as the awareness target for every soldier.

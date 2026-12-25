@@ -133,7 +133,7 @@ func _verify() -> void:
 	print("Guard: unobstructed visual recognition, pursuit, 10 m engagement stance, and neutralized stop.")
 	print("Patrol: two authored waypoints, trench-lane movement, gunfire alert, and last-known-position pursuit.")
 	print("Awareness: both soldiers receive the player's weapon-fire event.")
-	print("NPC firing: not enabled; the imported soldier model has no visible weapon mesh.")
+	print("NPC weapon attacks are not connected; rifle mounting and the authored shoot clip are verified separately.")
 	_battlefield.free()
 	_battlefield = null
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
