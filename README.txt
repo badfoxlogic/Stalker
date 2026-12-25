@@ -125,8 +125,8 @@ Project structure:
 - scripts/player_controller.gd — smoothed movement aligned with the soldier's anatomical front, relaxed crouch and sprint locomotion, face-anchored camera, same-direction camera and spine/neck/head pitch, torso-anchored two-handed rifle IK with outward elbow poles and bounded torso pitch, camera-aligned ADS, survival status HUD, single-player pause, and multiplayer return-to-menu confirmation.
 - scripts/status_emblem.gd — isolated stationary side-view 3D player pose preview with live skeletal IK synchronization, matching AK-74M/AK-12 weapon transforms and active-slot visibility, condition ring, and localized radial damage flash.
 - scripts/battlefield.gd — battlefield geometry, generated PBR environment textures, soldier actors whose facing direction follows their patrol path, and localized gameplay hints.
-- scripts/pripyat_city.gd — Pripyat city composition, CC0 triplanar PBR materials, concrete water streaks, wet roadway puddles, animated ground mist, rising smoke, camera-centered rain, filmic tonemapping, and first-person player setup.
-- assets/environment/pripyat/ — 2K Poly Haven CC0 concrete, painted-plaster, and asphalt PBR texture sets with albedo, OpenGL normal, roughness, and AO maps.
+- scripts/pripyat_city.gd — Pripyat city composition, six CC0 triplanar PBR material sets, 816 front and 816 side framed windows, 113 modular balconies, boarded damaged glazing, panel seams, concrete water streaks, 92 AC units, drainage pipes, rooftop ventilation, water tanks, antennas, bark-textured trees, PBR forest ground, 149 batched dry-leaf patches, wet roadway puddles, animated ground mist, rising smoke, camera-centered rain, filmic tonemapping, and first-person player setup.
+- assets/environment/pripyat/ — six Poly Haven CC0 PBR texture sets for concrete, painted plaster, asphalt, tree bark, forest soil, and dry leaves; building and road maps are 2K, forest maps are 1K, and each set includes albedo, OpenGL normal, roughness, and AO maps.
 - assets/fonts/RobotoCondensed.ttf — bundled Latin and Cyrillic interface font (SIL Open Font License 1.1).
 - assets/ui/flag_ru.svg and assets/ui/flag_en.svg — language selection flags.
 - tools/verify_audio_output_warning.gd — headless verification of the missing-audio warning, both splash screens, and the one-time startup flow across menu reloads.
@@ -140,7 +140,7 @@ Project structure:
 - tools/verify_ak74m_runtime.gd — headless validation of both first-person weapons, materials, geometry, orientation, and switching.
 - tools/verify_weapon_runtime.gd — headless validation of ADS shadow configuration, weapon reticles, movement scaling, fire modes, burst length, and ballistic spread.
 - tools/verify_combat_runtime.gd — headless validation of hitscan damage, soldier hit zones, magazine consumption, reload timing, and reserve ammunition.
-- tools/verify_pripyat_city_runtime.gd — headless validation of the city architecture, batched forest, PBR texture maps, triplanar materials, puddles, rain, fog sheets, smoke emitters, and rooftop player spawn.
+- tools/verify_pripyat_city_runtime.gd — headless validation of city architecture, front and side window modules, facade MultiMesh batching, balconies, damaged glazing, AC units, roof equipment, water tanks, antennas, bark and forest-floor PBR maps, leaf-litter instancing, puddles, rain, fog sheets, smoke emitters, graphics profiles, and rooftop player spawn.
 - tools/verify_player_body_runtime.gd — headless validation of relaxed player and NPC stances, isolated side-view HUD preview, camera motion, ADS, weapon grip alignment, movement, and jumping.
 
 Current first-person weapons:

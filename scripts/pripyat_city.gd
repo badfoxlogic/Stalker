@@ -14,15 +14,26 @@ var _broken_window_material: StandardMaterial3D
 var _roof_material: StandardMaterial3D
 var _rust_material: StandardMaterial3D
 var _metal_material: StandardMaterial3D
+var _board_material: StandardMaterial3D
 var _asphalt_material: StandardMaterial3D
+var _bark_material: StandardMaterial3D
+var _forest_ground_material: StandardMaterial3D
+var _leaf_litter_material: StandardMaterial3D
 var _puddle_material: StandardMaterial3D
 var _water_stain_material: StandardMaterial3D
 var _fog_noise_texture: NoiseTexture2D
 var _fog_panels: Array[MeshInstance3D] = []
 var _smoke_emitters: Array[CPUParticles3D] = []
 var _puddle_count := 0
+var _facade_window_count := 0
+var _side_window_count := 0
+var _broken_window_count := 0
+var _balcony_count := 0
+var _air_conditioner_count := 0
+var _facade_instance_count := 0
 var _tree_trunk_transforms: Array[Transform3D] = []
 var _tree_branch_transforms: Array[Transform3D] = []
+var _leaf_litter_transforms: Array[Transform3D] = []
 
 
 ## Builds the Pripyat city panorama, abandoned buildings, Ferris wheel, leafless forest, and first-person player.
@@ -31,11 +42,13 @@ func _ready() -> void:
 	_create_materials()
 	_build_environment()
 	_build_ground()
+	_build_forest_floor()
 	_build_foreground_rooftops()
 	_build_central_city()
 	_build_distant_apartments()
 	_build_ferris_wheel()
 	_build_leafless_forest()
+	_build_leaf_litter()
 	_build_urban_debris()
 	_build_puddles()
 	_build_weather_effects()
@@ -51,6 +64,9 @@ func _create_materials() -> void:
 	_light_concrete_material = _load_pbr_material("concrete_wall_001", Color(0.91, 0.90, 0.85), 0.58, 0.38)
 	_stained_concrete_material = _load_pbr_material("concrete", Color(0.61, 0.64, 0.60), 0.88, 0.56)
 	_asphalt_material = _load_pbr_material("asphalt_floor", Color(0.63, 0.66, 0.63), 1.35, 0.62)
+	_bark_material = _load_pbr_material("bark_brown_02", Color(0.66, 0.63, 0.58), 1.65, 0.48)
+	_forest_ground_material = _load_pbr_material("forest_ground_05", Color(0.72, 0.73, 0.68), 1.35, 0.34)
+	_leaf_litter_material = _load_pbr_material("dry_decay_leaves", Color(0.78, 0.72, 0.59), 1.15, 0.28)
 	_dark_concrete_material = _concrete_material.duplicate() as StandardMaterial3D
 	_dark_concrete_material.albedo_color = Color(0.43, 0.46, 0.43)
 	_window_material = _make_material(Color(0.035, 0.052, 0.058), 0.18)
@@ -62,6 +78,7 @@ func _create_materials() -> void:
 	_roof_material.roughness = 0.92
 	_rust_material = _make_material(Color(0.19, 0.12, 0.075), 0.88)
 	_metal_material = _make_material(Color(0.105, 0.12, 0.115), 0.76)
+	_board_material = _make_material(Color(0.22, 0.17, 0.11), 0.96)
 	_puddle_material = _make_material(Color(0.045, 0.060, 0.062), 0.11)
 	_puddle_material.metallic = 0.18
 
@@ -309,7 +326,7 @@ func _create_building(
 	return building
 
 
-## Adds repetitive recessed window openings, concrete mullions, sills, and randomly damaged panes to the main facade.
+## Builds a modular concrete-panel facade with framed windows, recessed glazing, balconies, drainage, and exterior equipment.
 func _build_building_facade(building: Node3D, building_size: Vector3, floor_count: int, window_columns: int) -> void:
 	var width := building_size.x
 	var height := building_size.y
@@ -323,20 +340,73 @@ func _build_building_facade(building: Node3D, building_size: Vector3, floor_coun
 	var window_width := column_step * 0.55
 	var window_height := floor_step * 0.58
 	var front_z := depth * 0.5 + 0.055
+	var is_residential := building.name.contains("Apartment") or building.name.contains("Residential")
+
+	var glazing_transforms: Array[Transform3D] = []
+	var broken_glazing_transforms: Array[Transform3D] = []
+	var concrete_detail_transforms: Array[Transform3D] = []
+	var metal_detail_transforms: Array[Transform3D] = []
+	var stain_transforms: Array[Transform3D] = []
+	var boarded_window_transforms: Array[Transform3D] = []
 
 	for floor_index in range(floor_count):
 		var window_y := -height * 0.5 + bottom_margin + float(floor_index) * floor_step + floor_step * 0.53
 		for column_index in range(window_columns):
 			var window_x := -width * 0.5 + side_margin + float(column_index) * column_step + column_step * 0.5
-			var is_broken := _random.randf() < 0.13
-			var pane_material := _broken_window_material if is_broken else _window_material
 			var pane_width := window_width * _random.randf_range(0.88, 1.0)
 			var pane_height := window_height * _random.randf_range(0.88, 1.0)
+			var pane_depth := 0.075
+			var pane_center := Vector3(window_x, window_y, front_z)
+			var is_broken := _random.randf() < 0.13
+			var pane_transform := _box_instance_transform(Vector3(pane_width, pane_height, pane_depth), pane_center)
 
-			_add_box(building, Vector3(pane_width, pane_height, 0.075), Vector3(window_x, window_y, front_z), pane_material)
-			_add_box(building, Vector3(pane_width + 0.13, 0.10, 0.13), Vector3(window_x, window_y - pane_height * 0.5 - 0.08, front_z + 0.025), _stained_concrete_material)
-			_add_box(building, Vector3(0.075, pane_height + 0.12, 0.12), Vector3(window_x - pane_width * 0.5 - 0.055, window_y, front_z + 0.015), _stained_concrete_material)
-			_add_box(building, Vector3(0.075, pane_height + 0.12, 0.12), Vector3(window_x + pane_width * 0.5 + 0.055, window_y, front_z + 0.015), _stained_concrete_material)
+			if is_broken:
+				broken_glazing_transforms.append(pane_transform)
+				_broken_window_count += 1
+			else:
+				glazing_transforms.append(pane_transform)
+
+			_facade_window_count += 1
+
+			var frame_depth := 0.17
+			var frame_width := 0.075
+			var frame_front_z := front_z + 0.035
+			var half_pane_width := pane_width * 0.5
+			var half_pane_height := pane_height * 0.5
+			var side_frame_height := pane_height + frame_width * 1.65
+			var frame_y := window_y
+			concrete_detail_transforms.append(_box_instance_transform(
+				Vector3(pane_width + frame_width * 1.5, frame_width, frame_depth),
+				Vector3(window_x, frame_y + half_pane_height + frame_width * 0.5, frame_front_z)
+			))
+			concrete_detail_transforms.append(_box_instance_transform(
+				Vector3(pane_width + frame_width * 1.5, frame_width * 1.2, frame_depth * 1.5),
+				Vector3(window_x, frame_y - half_pane_height - frame_width * 0.55, frame_front_z + 0.035)
+			))
+			concrete_detail_transforms.append(_box_instance_transform(
+				Vector3(frame_width, side_frame_height, frame_depth),
+				Vector3(window_x - half_pane_width - frame_width * 0.5, frame_y, frame_front_z)
+			))
+			concrete_detail_transforms.append(_box_instance_transform(
+				Vector3(frame_width, side_frame_height, frame_depth),
+				Vector3(window_x + half_pane_width + frame_width * 0.5, frame_y, frame_front_z)
+			))
+
+			if pane_width > 1.15 and _random.randf() < 0.62:
+				concrete_detail_transforms.append(_box_instance_transform(
+					Vector3(frame_width * 0.72, pane_height, frame_depth * 0.82),
+					Vector3(window_x, window_y, frame_front_z - 0.025)
+				))
+
+			if is_broken and _random.randf() < 0.52:
+				for board_index in range(2):
+					var board_width := pane_width * _random.randf_range(0.72, 0.92)
+					var board_angle := -14.0 if board_index == 0 else 14.0
+					boarded_window_transforms.append(_box_instance_transform(
+						Vector3(board_width, 0.075, 0.055),
+						Vector3(window_x, window_y + _random.randf_range(-0.08, 0.08), front_z + 0.11),
+						Vector3(0.0, 0.0, board_angle)
+					))
 
 			if _random.randf() < 0.28:
 				var streak_count := _random.randi_range(1, 3)
@@ -344,19 +414,103 @@ func _build_building_facade(building: Node3D, building_size: Vector3, floor_coun
 					var streak_width := _random.randf_range(0.025, 0.075)
 					var streak_height := _random.randf_range(0.22, floor_step * 0.82)
 					var streak_offset := _random.randf_range(-pane_width * 0.5, pane_width * 0.5)
-					_add_box(
-						building,
+					stain_transforms.append(_box_instance_transform(
 						Vector3(streak_width, streak_height, 0.028),
 						Vector3(
 							window_x + streak_offset,
-						window_y - pane_height * 0.5 - streak_height * 0.5 - 0.07,
-						front_z + 0.065
-						),
-						_water_stain_material
-					)
+							window_y - pane_height * 0.5 - streak_height * 0.5 - 0.07,
+							front_z + 0.065
+						)
+					))
 
-			if floor_index < floor_count - 1:
-				_add_box(building, Vector3(0.06, 0.12, depth * 0.04), Vector3(window_x, window_y + floor_step * 0.49, front_z), _light_concrete_material)
+			var has_balcony := is_residential and floor_index > 0 and floor_index < floor_count - 1 and (column_index + floor_index * 2) % 4 == 0
+			if has_balcony:
+				var balcony_width := pane_width * 1.55
+				var balcony_depth := 0.92
+				var balcony_y := window_y - half_pane_height - 0.34
+				var balcony_z := front_z + 0.43
+				concrete_detail_transforms.append(_box_instance_transform(
+					Vector3(balcony_width, 0.15, balcony_depth),
+					Vector3(window_x, balcony_y, balcony_z)
+				))
+				concrete_detail_transforms.append(_box_instance_transform(
+					Vector3(balcony_width, 0.08, 0.10),
+					Vector3(window_x, balcony_y + 0.10, balcony_z + balcony_depth * 0.5 - 0.035)
+				))
+
+				var rail_height := 0.82
+				var rail_center_y := balcony_y + 0.15 + rail_height * 0.5
+				var rail_front_z := balcony_z + balcony_depth * 0.5 - 0.06
+				var rail_width := balcony_width - 0.10
+				metal_detail_transforms.append(_box_instance_transform(
+					Vector3(rail_width, 0.045, 0.045),
+					Vector3(window_x, rail_center_y + rail_height * 0.5 - 0.04, rail_front_z)
+				))
+				for post_index in range(4):
+					var post_x := window_x - rail_width * 0.5 + float(post_index) * rail_width / 3.0
+					metal_detail_transforms.append(_box_instance_transform(
+						Vector3(0.045, rail_height, 0.045),
+						Vector3(post_x, rail_center_y, rail_front_z)
+					))
+				for side in [-1.0, 1.0]:
+					var side_x: float = window_x + side * rail_width * 0.5
+					metal_detail_transforms.append(_box_instance_transform(
+						Vector3(0.045, 0.045, balcony_depth * 0.82),
+						Vector3(side_x, rail_center_y + rail_height * 0.5 - 0.04, balcony_z)
+					))
+					metal_detail_transforms.append(_box_instance_transform(
+						Vector3(0.045, rail_height, 0.045),
+						Vector3(side_x, rail_center_y, balcony_z - balcony_depth * 0.35)
+					))
+				_balcony_count += 1
+
+			if is_residential and (floor_index + column_index) % 6 == 0:
+				_air_conditioner_count += 1
+				var air_conditioner_y := window_y - half_pane_height - 0.36
+				var air_conditioner_z := front_z + 0.24
+				concrete_detail_transforms.append(_box_instance_transform(
+					Vector3(0.64, 0.36, 0.38),
+					Vector3(window_x, air_conditioner_y, air_conditioner_z)
+				))
+				for grill_index in range(4):
+					metal_detail_transforms.append(_box_instance_transform(
+						Vector3(0.42, 0.018, 0.018),
+						Vector3(window_x, air_conditioner_y - 0.11 + float(grill_index) * 0.075, air_conditioner_z + 0.205)
+					))
+
+		if floor_index < floor_count - 1:
+			var floor_band_y := -height * 0.5 + bottom_margin + float(floor_index + 1) * floor_step
+			concrete_detail_transforms.append(_box_instance_transform(
+				Vector3(width + 0.12, 0.075, 0.20),
+				Vector3(0.0, floor_band_y, front_z - 0.005)
+			))
+
+	for column_index in range(1, window_columns):
+		var panel_seam_x := -width * 0.5 + side_margin + float(column_index) * column_step
+		stain_transforms.append(_box_instance_transform(
+			Vector3(0.018, height - 1.2, 0.028),
+			Vector3(panel_seam_x, 0.0, front_z + 0.018)
+		))
+
+	for side in [-1.0, 1.0]:
+		var drain_x: float = side * (width * 0.5 - 0.16)
+		metal_detail_transforms.append(_box_instance_transform(
+			Vector3(0.075, height - 0.4, 0.075),
+			Vector3(drain_x, 0.0, front_z + 0.13)
+		))
+		for floor_index in range(floor_count):
+			var bracket_y := -height * 0.5 + float(floor_index) * floor_step
+			metal_detail_transforms.append(_box_instance_transform(
+				Vector3(0.20, 0.045, 0.045),
+				Vector3(drain_x, bracket_y, front_z + 0.18)
+			))
+
+	_add_facade_multimesh(building, "WindowGlazing", glazing_transforms, _window_material)
+	_add_facade_multimesh(building, "BrokenWindowGlazing", broken_glazing_transforms, _broken_window_material)
+	_add_facade_multimesh(building, "ConcreteWindowFramesAndBalconies", concrete_detail_transforms, _stained_concrete_material)
+	_add_facade_multimesh(building, "MetalBalconyRailsAndDrainage", metal_detail_transforms, _metal_material)
+	_add_facade_multimesh(building, "FacadeWaterStainsAndPanelSeams", stain_transforms, _water_stain_material)
+	_add_facade_multimesh(building, "BoardedBrokenWindows", boarded_window_transforms, _board_material)
 
 	var roof_band := _add_box(
 		building,
@@ -367,52 +521,147 @@ func _build_building_facade(building: Node3D, building_size: Vector3, floor_coun
 	roof_band.name = "FacadeRoofBand"
 
 
-## Adds smaller window strips to both side elevations of the building shell.
+## Builds framed side-elevation windows, concrete floor bands, and vertical panel joints with batched geometry.
 func _build_side_windows(building: Node3D, building_size: Vector3, floor_count: int) -> void:
 	var height := building_size.y
 	var depth := building_size.z
 	var side_width := building_size.x
 	var floor_step := height / float(floor_count + 0.5)
 	var side_window_count := maxi(2, int(floor(depth / 2.6)))
+	var regular_panes: Array[Transform3D] = []
+	var broken_panes: Array[Transform3D] = []
+	var frame_transforms: Array[Transform3D] = []
+	var seam_transforms: Array[Transform3D] = []
 
 	for side in [-1.0, 1.0]:
+		var facade_x: float = side * (side_width * 0.5 + 0.045)
 		for floor_index in range(floor_count):
 			var window_y := -height * 0.5 + 0.85 + float(floor_index) * floor_step
 			for column_index in range(side_window_count):
 				var window_z := -depth * 0.5 + 0.8 + float(column_index) * (depth - 1.6) / float(side_window_count - 1)
+				var pane_width := 0.92
+				var pane_height := floor_step * _random.randf_range(0.52, 0.62)
 				var is_broken := _random.randf() < 0.12
-				var pane_material := _broken_window_material if is_broken else _window_material
-				_add_box(
-					building,
-					Vector3(0.075, floor_step * 0.58, 0.92),
-					Vector3(side * (side_width * 0.5 + 0.045), window_y, window_z),
-					pane_material
+				var pane_transform := _box_instance_transform(
+					Vector3(0.075, pane_height, pane_width),
+					Vector3(facade_x, window_y, window_z)
 				)
+				if is_broken:
+					broken_panes.append(pane_transform)
+				else:
+					regular_panes.append(pane_transform)
+
+				var frame_x: float = facade_x + side * 0.035
+				var frame_width := 0.075
+				var frame_height := pane_height + frame_width * 1.6
+				var frame_depth := pane_width + frame_width * 1.6
+				frame_transforms.append(_box_instance_transform(
+					Vector3(0.17, frame_width, frame_depth),
+					Vector3(frame_x, window_y + pane_height * 0.5 + frame_width * 0.5, window_z)
+				))
+				frame_transforms.append(_box_instance_transform(
+					Vector3(0.22, frame_width * 1.2, frame_depth + 0.05),
+					Vector3(frame_x + side * 0.02, window_y - pane_height * 0.5 - frame_width * 0.55, window_z)
+				))
+				for window_side in [-1.0, 1.0]:
+					frame_transforms.append(_box_instance_transform(
+						Vector3(0.17, frame_height, frame_width),
+						Vector3(frame_x, window_y, window_z + window_side * (pane_width * 0.5 + frame_width * 0.5))
+					))
+				_side_window_count += 1
+
+			if floor_index < floor_count - 1:
+				var floor_band_y := -height * 0.5 + 0.85 + float(floor_index + 1) * floor_step
+				frame_transforms.append(_box_instance_transform(
+					Vector3(0.19, 0.075, depth + 0.16),
+					Vector3(facade_x, floor_band_y, 0.0)
+				))
+
+		for joint_index in range(1, side_window_count):
+			var joint_z := -depth * 0.5 + 0.8 + float(joint_index) * (depth - 1.6) / float(side_window_count - 1)
+			seam_transforms.append(_box_instance_transform(
+				Vector3(0.025, height - 1.2, 0.018),
+				Vector3(facade_x + side * 0.012, 0.0, joint_z)
+			))
+
+	_add_facade_multimesh(building, "SideWindowGlazing", regular_panes, _window_material)
+	_add_facade_multimesh(building, "SideBrokenWindowGlazing", broken_panes, _broken_window_material)
+	_add_facade_multimesh(building, "SideConcreteFramesAndFloorBands", frame_transforms, _stained_concrete_material)
+	_add_facade_multimesh(building, "SideFacadePanelJoints", seam_transforms, _water_stain_material)
 
 
-## Adds rooftop stair enclosures, ventilation housings, chimneys, and a broken parapet silhouette.
+## Adds rooftop stair enclosures, ventilation housings, water tanks, antenna masts, and service pipework.
 func _build_roof_details(building: Node3D, building_size: Vector3, enabled: bool) -> void:
-	if not enabled:
-		return
-
 	var half_width := building_size.x * 0.5
 	var half_depth := building_size.z * 0.5
 	var roof_y := building_size.y * 0.5
-	var stairwell_size := Vector3(minf(4.6, half_width * 0.55), 2.4, minf(4.0, half_depth * 0.55))
-	_add_box(building, stairwell_size, Vector3(-half_width * 0.36, roof_y + stairwell_size.y * 0.5, -half_depth * 0.22), _light_concrete_material)
-	_add_box(building, Vector3(2.4, 0.9, 1.6), Vector3(half_width * 0.22, roof_y + 0.45, half_depth * 0.2), _dark_concrete_material)
+	var equipment := Node3D.new()
+	equipment.name = "RoofEquipment"
+	equipment.add_to_group("pripyat_roof_equipment")
+	building.add_child(equipment)
 
-	for index in range(4):
+	if enabled:
+		var stairwell_size := Vector3(minf(4.6, half_width * 0.55), 2.4, minf(4.0, half_depth * 0.55))
+		_add_box(equipment, stairwell_size, Vector3(-half_width * 0.36, roof_y + stairwell_size.y * 0.5, -half_depth * 0.22), _light_concrete_material)
+		_add_box(equipment, Vector3(2.4, 0.9, 1.6), Vector3(half_width * 0.22, roof_y + 0.45, half_depth * 0.2), _dark_concrete_material)
+	else:
+		_add_box(equipment, Vector3(minf(3.4, half_width * 0.42), 1.45, minf(3.0, half_depth * 0.5)), Vector3(-half_width * 0.28, roof_y + 0.725, -half_depth * 0.20), _light_concrete_material)
+
+	var vent_count := 4 if enabled else 2
+	for index in range(vent_count):
 		var x_position := -half_width * 0.28 + float(index) * half_width * 0.19
 		var vent_height := _random.randf_range(0.45, 1.1)
-		_add_box(
-			building,
-			Vector3(0.55, vent_height, 0.55),
-			Vector3(x_position, roof_y + vent_height * 0.5, half_depth * 0.28),
-			_dark_concrete_material
+		var vent_position := Vector3(x_position, roof_y + vent_height * 0.5, half_depth * 0.28)
+		_add_box(equipment, Vector3(0.55, vent_height, 0.55), vent_position, _dark_concrete_material)
+		_add_box(equipment, Vector3(0.68, 0.08, 0.68), vent_position + Vector3(0.0, vent_height * 0.5, 0.0), _metal_material)
+
+		for louver_index in range(3):
+			_add_box(
+				equipment,
+				Vector3(0.42, 0.035, 0.035),
+				vent_position + Vector3(0.0, -0.12 + float(louver_index) * 0.12, 0.29),
+				_metal_material
+			)
+
+	if building_size.y >= 24.0:
+		var tank_position := Vector3(-half_width * 0.22, roof_y + 0.95, -half_depth * 0.20)
+		var water_tank := _add_cylinder(equipment, 1.15, 1.75, tank_position, _stained_concrete_material)
+		water_tank.name = "RooftopWaterTank"
+		water_tank.add_to_group("pripyat_rooftop_water_tanks")
+		_add_cylinder(equipment, 1.18, 0.12, tank_position + Vector3(0.0, 0.92, 0.0), _metal_material)
+		_add_cylinder(equipment, 0.10, 1.2, tank_position + Vector3(1.1, -0.35, 0.0), _rust_material)
+		_add_rod(equipment, tank_position + Vector3(-0.8, -0.78, 0.0), tank_position + Vector3(-0.8, -1.8, 0.0), 0.055, _metal_material)
+		_add_rod(equipment, tank_position + Vector3(0.8, -0.78, 0.0), tank_position + Vector3(0.8, -1.8, 0.0), 0.055, _metal_material)
+
+	var antenna_base := Vector3(half_width * 0.28, roof_y, -half_depth * 0.28)
+	var antenna_top := antenna_base + Vector3(0.0, _random.randf_range(2.2, 3.8), 0.0)
+	var antenna_mast := _add_rod(equipment, antenna_base, antenna_top, 0.045, _rust_material)
+	antenna_mast.name = "RooftopTelevisionAntenna"
+	antenna_mast.add_to_group("pripyat_rooftop_antennas")
+	for crossbar_height in [0.42, 0.78, 1.15]:
+		var bar_y: float = antenna_base.y + float(crossbar_height)
+		_add_rod(
+			equipment,
+			Vector3(antenna_base.x - 0.48, bar_y, antenna_base.z),
+			Vector3(antenna_base.x + 0.48, bar_y, antenna_base.z),
+			0.026,
+			_metal_material
 		)
 
-	_add_box(building, Vector3(building_size.x + 0.18, 0.18, building_size.z + 0.18), Vector3(0.0, roof_y + 0.08, 0.0), _roof_material)
+	_add_rod(
+		equipment,
+		antenna_base + Vector3(-0.05, 0.5, 0.0),
+		antenna_top,
+		0.022,
+		_metal_material
+	)
+	_add_rod(
+		equipment,
+		antenna_base + Vector3(0.05, 0.5, 0.0),
+		antenna_top,
+		0.022,
+		_metal_material
+	)
 
 
 ## Adds a raised concrete parapet around a roof with a deliberately uneven and weathered edge.
@@ -520,6 +769,57 @@ func _build_ferris_wheel() -> void:
 	_add_box(wheel, Vector3(1.2, 0.15, 1.0), Vector3(0.0, 0.55, 0.0), _dark_concrete_material)
 
 
+## Applies a seamless forest-floor PBR surface beneath the leafless woodland and distant tree line.
+func _build_forest_floor() -> void:
+	var forest_floor := MeshInstance3D.new()
+	forest_floor.name = "PripyatForestFloor"
+	var floor_mesh := PlaneMesh.new()
+	floor_mesh.size = Vector2(220.0, 140.0)
+	forest_floor.mesh = floor_mesh
+	forest_floor.material_override = _forest_ground_material
+	forest_floor.position = Vector3(0.0, -0.024, -55.0)
+	forest_floor.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	forest_floor.add_to_group("pripyat_forest_ground")
+	add_child(forest_floor)
+
+
+## Builds batched dry-leaf ground patches across the undergrowth without creating per-patch scene nodes.
+func _build_leaf_litter() -> void:
+	for index in range(190):
+		var leaf_x := _random.randf_range(-105.0, 105.0)
+		var leaf_z := _random.randf_range(-132.0, 20.0)
+		if absf(leaf_x) < 35.0 and leaf_z > -20.0 and leaf_z < 15.0:
+			continue
+		if absf(leaf_x) < 45.0 and leaf_z < -35.0 and leaf_z > -90.0:
+			continue
+
+		var patch_width := _random.randf_range(2.2, 5.4)
+		var patch_depth := _random.randf_range(1.8, 4.6)
+		_leaf_litter_transforms.append(_box_instance_transform(
+			Vector3(patch_width, 1.0, patch_depth),
+			Vector3(leaf_x, -0.008, leaf_z),
+			Vector3(0.0, _random.randf_range(0.0, 180.0), 0.0)
+		))
+
+	var leaf_mesh := PlaneMesh.new()
+	leaf_mesh.size = Vector2.ONE
+
+	var leaf_multimesh := MultiMesh.new()
+	leaf_multimesh.transform_format = MultiMesh.TRANSFORM_3D
+	leaf_multimesh.mesh = leaf_mesh
+	leaf_multimesh.instance_count = _leaf_litter_transforms.size()
+	for index in range(_leaf_litter_transforms.size()):
+		leaf_multimesh.set_instance_transform(index, _leaf_litter_transforms[index])
+
+	var leaf_instance := MultiMeshInstance3D.new()
+	leaf_instance.name = "DryLeafLitter"
+	leaf_instance.multimesh = leaf_multimesh
+	leaf_instance.material_override = _leaf_litter_material
+	leaf_instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	leaf_instance.add_to_group("pripyat_leaf_litter")
+	add_child(leaf_instance)
+
+
 ## Builds a large leafless forest using batched cylinder instances for tree trunks and branching limbs.
 func _build_leafless_forest() -> void:
 	for index in range(430):
@@ -559,7 +859,7 @@ func _build_leafless_forest() -> void:
 	var trunk_instance := MultiMeshInstance3D.new()
 	trunk_instance.name = "LeaflessTreeTrunks"
 	trunk_instance.multimesh = trunk_multi_mesh
-	trunk_instance.material_override = _make_material(Color(0.12, 0.13, 0.12), 1.0)
+	trunk_instance.material_override = _bark_material
 	trunk_instance.add_to_group("pripyat_forest")
 	add_child(trunk_instance)
 
@@ -573,7 +873,10 @@ func _build_leafless_forest() -> void:
 	var branch_instance := MultiMeshInstance3D.new()
 	branch_instance.name = "LeaflessTreeBranches"
 	branch_instance.multimesh = branch_multi_mesh
-	branch_instance.material_override = _make_material(Color(0.15, 0.16, 0.15), 1.0)
+	var branch_material := _bark_material.duplicate() as StandardMaterial3D
+	branch_material.albedo_color = Color(0.56, 0.58, 0.56)
+	branch_material.normal_scale = 0.32
+	branch_instance.material_override = branch_material
 	branch_instance.add_to_group("pripyat_forest")
 	add_child(branch_instance)
 
@@ -846,6 +1149,40 @@ func _build_hud() -> void:
 	hint.offset_bottom = -12.0
 	hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	canvas.add_child(hint)
+
+
+## Creates a scaled local box transform with optional Euler rotation for batched facade geometry.
+func _box_instance_transform(size: Vector3, position: Vector3, rotation_degrees: Vector3 = Vector3.ZERO) -> Transform3D:
+	var rotation := Basis.from_euler(Vector3(
+		deg_to_rad(rotation_degrees.x),
+		deg_to_rad(rotation_degrees.y),
+		deg_to_rad(rotation_degrees.z)
+	))
+	return Transform3D(rotation.scaled(size), position)
+
+
+## Adds a single material-batched facade mesh containing the supplied local box transforms.
+func _add_facade_multimesh(parent: Node3D, node_name: String, transforms: Array[Transform3D], material: Material) -> void:
+	if transforms.is_empty():
+		return
+
+	var box_mesh := BoxMesh.new()
+	box_mesh.size = Vector3.ONE
+
+	var multimesh := MultiMesh.new()
+	multimesh.transform_format = MultiMesh.TRANSFORM_3D
+	multimesh.mesh = box_mesh
+	multimesh.instance_count = transforms.size()
+	for index in range(transforms.size()):
+		multimesh.set_instance_transform(index, transforms[index])
+
+	var instance := MultiMeshInstance3D.new()
+	instance.name = node_name
+	instance.multimesh = multimesh
+	instance.material_override = material
+	instance.add_to_group("pripyat_facade_architecture")
+	parent.add_child(instance)
+	_facade_instance_count += multimesh.instance_count
 
 
 ## Creates a concrete box mesh with an independent collision body and an optional building name.

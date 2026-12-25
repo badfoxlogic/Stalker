@@ -102,7 +102,7 @@ Generic AK от loafbrr_1 с OpenGameArt использовался как пе�
 
 ## Материалы города Припять — Poly Haven
 
-Все три набора текстур выпущены под лицензией **CC0 1.0 Universal**. В проект загружены карты 2K JPG: albedo/diffuse, OpenGL normal, roughness и ambient occlusion.
+Все шесть наборов текстур выпущены под лицензией **CC0 1.0 Universal**. Для бетона, штукатурки и асфальта используются карты 2K JPG; для коры, лесной почвы и сухой листвы — карты 1K JPG. Каждый набор включает albedo/diffuse, OpenGL normal, roughness и ambient occlusion.
 
 ### Concrete
 
@@ -131,4 +131,31 @@ Generic AK от loafbrr_1 с OpenGameArt использовался как пе�
 - Runtime-карты: `assets/environment/pripyat/asphalt_floor_albedo.jpg`, `asphalt_floor_normal.jpg`, `asphalt_floor_roughness.jpg`, `asphalt_floor_ao.jpg`.
 - Использование: дорожное покрытие и битумные поверхности.
 
-PBR-карты подключаются через `StandardMaterial3D` с triplanar-проекцией. Карта нормалей использует OpenGL-ориентацию.
+### Bark Brown 02
+
+- Название: **Bark Brown 02**.
+- Автор: Rob Tuytel.
+- Источник: https://polyhaven.com/a/bark_brown_02
+- Лицензия: CC0.
+- Runtime-карты: `assets/environment/pripyat/bark_brown_02_albedo.jpg`, `bark_brown_02_normal.jpg`, `bark_brown_02_roughness.jpg`, `bark_brown_02_ao.jpg`.
+- Использование: кора стволов и ветвей лиственных деревьев.
+
+### Forest Ground 05
+
+- Название: **Forest Ground 05**.
+- Автор: Charlotte Baglioni.
+- Источник: https://polyhaven.com/a/forest_ground_05
+- Лицензия: CC0.
+- Runtime-карты: `assets/environment/pripyat/forest_ground_05_albedo.jpg`, `forest_ground_05_normal.jpg`, `forest_ground_05_roughness.jpg`, `forest_ground_05_ao.jpg`.
+- Использование: лесная почва под деревьями и дальним древесным массивом.
+
+### Dry Decay Leaves
+
+- Название: **Dry Decay Leaves**.
+- Автор: Amal Kumar.
+- Источник: https://polyhaven.com/a/dry_decay_leaves
+- Лицензия: CC0.
+- Runtime-карты: `assets/environment/pripyat/dry_decay_leaves_albedo.jpg`, `dry_decay_leaves_normal.jpg`, `dry_decay_leaves_roughness.jpg`, `dry_decay_leaves_ao.jpg`.
+- Использование: батченные пятна сухой опавшей листвы на лесном полу.
+
+PBR-карты подключаются через `StandardMaterial3D` с triplanar-проекцией. Карты нормалей используют OpenGL-ориентацию.

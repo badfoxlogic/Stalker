@@ -26,9 +26,34 @@ func _verify() -> void:
 		return
 
 	var buildings := city.get_tree().get_nodes_in_group("pripyat_buildings")
+	var facade_batches := city.get_tree().get_nodes_in_group("pripyat_facade_architecture")
+	var facade_window_count := int(city.get("_facade_window_count"))
+	var side_window_count := int(city.get("_side_window_count"))
+	var broken_window_count := int(city.get("_broken_window_count"))
+	var balcony_count := int(city.get("_balcony_count"))
+	var facade_instance_count := int(city.get("_facade_instance_count"))
+	var air_conditioner_count := int(city.get("_air_conditioner_count"))
+	var roof_equipment := city.get_tree().get_nodes_in_group("pripyat_roof_equipment")
+	var rooftop_water_tanks := city.get_tree().get_nodes_in_group("pripyat_rooftop_water_tanks")
+	var rooftop_antennas := city.get_tree().get_nodes_in_group("pripyat_rooftop_antennas")
 	var forest := city.get_tree().get_nodes_in_group("pripyat_forest")
 	if buildings.size() < 12:
 		_fail("The Pripyat city scene does not contain the expected residential and civic buildings.")
+		return
+	if facade_batches.size() < 80 or facade_instance_count < 5000:
+		_fail("The modular facade detail is missing its batched window, balcony, or drainage geometry.")
+		return
+	if facade_window_count < 600 or side_window_count < 400 or broken_window_count < 50:
+		_fail("The city facades do not contain enough front, side, and damaged windows.")
+		return
+	if balcony_count < 60:
+		_fail("The residential apartment facades do not contain their balcony sections.")
+		return
+	if air_conditioner_count < 50:
+		_fail("The residential apartment facades do not contain enough external air-conditioning units.")
+		return
+	if roof_equipment.size() != buildings.size() or rooftop_water_tanks.size() < 5 or rooftop_antennas.size() != buildings.size():
+		_fail("The roof equipment groups are missing ventilation, water tanks, or antenna masts.")
 		return
 	if forest.size() != 2:
 		_fail("The leafless forest is not built from its two batched mesh groups.")
@@ -58,11 +83,32 @@ func _verify() -> void:
 	var concrete_material := city.get("_concrete_material") as StandardMaterial3D
 	var plaster_material := city.get("_light_concrete_material") as StandardMaterial3D
 	var asphalt_material := city.get("_asphalt_material") as StandardMaterial3D
+	var bark_material := city.get("_bark_material") as StandardMaterial3D
+	var forest_ground_material := city.get("_forest_ground_material") as StandardMaterial3D
+	var leaf_litter_material := city.get("_leaf_litter_material") as StandardMaterial3D
+	var forest_floor := city.get_node_or_null("PripyatForestFloor") as MeshInstance3D
+	var leaf_litter := city.get_tree().get_nodes_in_group("pripyat_leaf_litter")
 	if concrete_material == null or plaster_material == null or asphalt_material == null:
-		_fail("One or more imported city PBR materials were not created.")
+		_fail("One or more imported building and roadway PBR materials were not created.")
+		return
+	if bark_material == null or forest_ground_material == null or leaf_litter_material == null or forest_floor == null:
+		_fail("One or more imported bark and forest-floor PBR materials were not created.")
+		return
+	if leaf_litter.size() != 1:
+		_fail("The forest does not contain its batched dry-leaf litter layer.")
+		return
+	var leaf_litter_mesh := leaf_litter[0] as MultiMeshInstance3D
+	if leaf_litter_mesh.multimesh == null or leaf_litter_mesh.multimesh.instance_count < 100:
+		_fail("The forest dry-leaf litter layer does not contain enough batched ground patches.")
+		return
+	if forest_floor.material_override != forest_ground_material or leaf_litter_mesh.material_override != leaf_litter_material:
+		_fail("The forest-floor textures are not connected to their scene geometry.")
+		return
+	if trunks.material_override != bark_material:
+		_fail("The tree trunk meshes do not use their bark PBR material.")
 		return
 
-	for material in [concrete_material, plaster_material, asphalt_material]:
+	for material in [concrete_material, plaster_material, asphalt_material, bark_material, forest_ground_material, leaf_litter_material]:
 		if material.albedo_texture == null or material.normal_texture == null:
 			_fail("A city PBR material is missing its albedo or normal map.")
 			return
@@ -151,11 +197,28 @@ func _verify() -> void:
 
 	print("Pripyat city runtime verification passed.")
 	print("Architecture: %d civic, residential, and foreground building shells." % buildings.size())
+	print("Facades: %d front windows, %d side windows, %d damaged panes, and %d balconies." % [
+		facade_window_count,
+		side_window_count,
+		broken_window_count,
+		balcony_count
+	])
+	print("Facade batching: %d MultiMesh groups and %d individual geometry instances." % [
+		facade_batches.size(),
+		facade_instance_count
+	])
+	print("Building services: %d AC units, %d roof equipment sets, %d water tanks, and %d antennas." % [
+		air_conditioner_count,
+		roof_equipment.size(),
+		rooftop_water_tanks.size(),
+		rooftop_antennas.size()
+	])
 	print("Forest: %d batched trunks and %d branch segments." % [
 		trunks.multimesh.instance_count,
 		branches.multimesh.instance_count
 	])
-	print("PBR: three 2K CC0 texture sets with albedo, OpenGL normal, roughness, and AO maps.")
+	print("PBR: six CC0 texture sets (3 x 2K architecture, 3 x 1K forest) with albedo, OpenGL normal, roughness, and AO maps.")
+	print("Forest floor: %d batched dry-leaf patches and bark-mapped tree meshes." % leaf_litter_mesh.multimesh.instance_count)
 	print("Road: %d irregular reflective puddle meshes." % puddles.size())
 	print("Weather: %d rain particles, %d fog sheets, and %d smoke emitters." % [
 		rain.amount,
