@@ -58,11 +58,11 @@ func _verify() -> void:
 		_fail("The continue button does not close the warning and show the first game splash screen.")
 		return
 
-	menu.call("_advance_intro_screen")
+	menu.call("_finish_intro_transition")
 	if not intro_screen.visible or menu.get("_intro_screen_index") != 1:
 		_fail("The first splash screen does not advance to the second screen.")
 		return
-	menu.call("_advance_intro_screen")
+	menu.call("_finish_intro_transition")
 	if intro_screen.visible or not main_menu.visible or settings_menu.visible:
 		_fail("The second splash screen does not complete startup and open the main menu.")
 		return

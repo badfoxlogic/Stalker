@@ -82,15 +82,20 @@ Right mouse click — toggle aim down sights
 1 — select AK-74M
 2 — select AK-12
 Escape — single-player pause / network return-to-menu dialog
-Left mouse button — capture mouse cursor again
+V — cycle single / burst / automatic fire
+R — reload active weapon
+Left mouse button — fire / capture mouse cursor again
 
 Weapon handling:
 - V cycles the active fire mode: single shot, three-round burst, and automatic fire.
 - Left mouse button fires while the mouse cursor is captured. The first click after cursor release recaptures the cursor.
+- R starts a timed reload for the active weapon. Each rifle retains its own 30-round magazine and 120-round reserve.
 - ADS reduces movement speed progressively to 62% of the normal movement speed.
 - Each rifle uses its own ADS crosshair profile. The reticle expands with shot spread and contracts as the weapon recovers.
-- Single, burst, and automatic fire use different spread growth and recovery behavior. Automatic fire produces the widest sustained spread.
-- Shots currently use camera-origin ray queries and randomized ballistic spread. Target damage, ammunition, muzzle effects, and firing audio are not connected yet.
+- Single, burst, and automatic fire use different spread growth and recovery behavior. A burst stops when the magazine is empty.
+- Camera-origin hitscan shots resolve against world geometry and soldier hitboxes. Soldier head hits deal three times the weapon's base damage; torso and pelvis hits use base damage.
+- Confirmed hits display damage feedback above the target and a localized hit confirmation on the player HUD. Neutralized soldiers stop their animation and no longer accept damage.
+- Muzzle effects, firing audio, enemy AI, and ragdoll death physics are not connected yet.
 Menu keyboard controls:
 - Up/Down arrows move focus through menu buttons and settings controls.
 - Enter activates the focused button or opens the focused parameter selector.
@@ -113,6 +118,7 @@ Project structure:
 - scripts/game_settings.gd — language, master audio, keyboard/gamepad InputMap bindings, and settings persistence.
 - scripts/main_menu.gd — localized menus, audio warning, language flags, graphics/audio/control settings, input remapping, keyboard navigation, and quit confirmation.
 - scripts/weapon_crosshair.gd — weapon-specific ADS reticle geometry, visibility, and spread response.
+- scripts/soldier_target.gd — soldier health, head/torso/pelvis hitboxes, damage feedback, and neutralized state.
 - scripts/player_controller.gd — smoothed movement aligned with the soldier's anatomical front, relaxed crouch and sprint locomotion, face-anchored camera, same-direction camera and spine/neck/head pitch, torso-anchored two-handed rifle IK with outward elbow poles and bounded torso pitch, camera-aligned ADS, survival status HUD, single-player pause, and multiplayer return-to-menu confirmation.
 - scripts/status_emblem.gd — isolated stationary side-view 3D player pose preview with live skeletal IK synchronization, matching AK-74M/AK-12 weapon transforms and active-slot visibility, condition ring, and localized radial damage flash.
 - scripts/battlefield.gd — battlefield geometry, generated PBR environment textures, soldier actors whose facing direction follows their patrol path, and localized gameplay hints.
@@ -128,6 +134,7 @@ Project structure:
 - design/ASSET_CREDITS.md — third-party asset sources and licences.
 - tools/verify_ak74m_runtime.gd — headless validation of both first-person weapons, materials, geometry, orientation, and switching.
 - tools/verify_weapon_runtime.gd — headless validation of ADS shadow configuration, weapon reticles, movement scaling, fire modes, burst length, and ballistic spread.
+- tools/verify_combat_runtime.gd — headless validation of hitscan damage, soldier hit zones, magazine consumption, reload timing, and reserve ammunition.
 - tools/verify_player_body_runtime.gd — headless validation of relaxed player and NPC stances, isolated side-view HUD preview, camera motion, ADS, weapon grip alignment, movement, and jumping.
 
 Current first-person weapons:

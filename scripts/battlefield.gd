@@ -294,6 +294,12 @@ func _create_soldier_actor(parent: Node3D, actor_name: String, actor_position: V
 	actor.position = actor_position
 	actor.add_to_group("skeletal_soldier_actors")
 
+	var target_script := load("res://scripts/soldier_target.gd") as Script
+	if target_script == null:
+		push_error("Unable to load the soldier damage and hitbox controller.")
+		return null
+	actor.set_script(target_script)
+
 	var soldier_body := body_scene.instantiate() as Node3D
 	if soldier_body == null:
 		push_error("The soldier actor model does not have a Node3D root.")

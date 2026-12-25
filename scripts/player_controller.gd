@@ -15,6 +15,11 @@ const AIM_TRANSITION_SPEED := 8.0
 const AIM_MOVE_SPEED_MULTIPLIER := 0.62
 const FIRE_INTERVAL := 0.10
 const BURST_SHOT_INTERVAL := 0.10
+const WEAPON_MAGAZINE_CAPACITY := 30
+const WEAPON_STARTING_RESERVE_AMMO := 120
+const WEAPON_RELOAD_DURATION := [2.2, 2.35]
+const WEAPON_BASE_DAMAGE := [34.0, 32.0]
+const WEAPON_HITSCAN_DISTANCE := 250.0
 const BURST_SHOT_COUNT := 3
 const HIPFIRE_BASE_SPREAD := deg_to_rad(0.55)
 const ADS_BASE_SPREAD := deg_to_rad(0.08)
@@ -108,6 +113,8 @@ var _neutral_arm_poses: Dictionary = {}
 var _weapon_hud: CanvasLayer
 var _weapon_crosshair: Control
 var _fire_mode_label: Label
+var _ammo_hud_label: Label
+var _hit_feedback_label: Label
 var _camera_pitch := 0.0
 var _head_rest_global_bases: Dictionary = {}
 var _crouch_blend := 0.0
@@ -154,6 +161,12 @@ var _shot_rng := RandomNumberGenerator.new()
 var _last_shot_spread := 0.0
 var _last_shot_direction := Vector3.ZERO
 var _shot_directions: Array[Vector3] = []
+var _weapon_magazine_ammo: Array[int] = [WEAPON_MAGAZINE_CAPACITY, WEAPON_MAGAZINE_CAPACITY]
+var _weapon_reserve_ammo: Array[int] = [WEAPON_STARTING_RESERVE_AMMO, WEAPON_STARTING_RESERVE_AMMO]
+var _is_reloading := false
+var _reload_timer := 0.0
+var _reloading_weapon_index := -1
+var _hit_feedback_timer := 0.0
 var _jump_requested := false
 var _is_jumping := false
 var _has_left_ground := false
@@ -299,6 +312,40 @@ func _build_weapon_hud() -> void:
 	_fire_mode_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_fire_mode_label.visible = false
 	_weapon_hud.add_child(_fire_mode_label)
+
+	_ammo_hud_label = Label.new()
+	_ammo_hud_label.name = "AmmunitionIndicator"
+	_ammo_hud_label.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
+	_ammo_hud_label.offset_left = -300.0
+	_ammo_hud_label.offset_top = -78.0
+	_ammo_hud_label.offset_right = -24.0
+	_ammo_hud_label.offset_bottom = -38.0
+	_ammo_hud_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_ammo_hud_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_ammo_hud_label.add_theme_font_size_override("font_size", 22)
+	_ammo_hud_label.add_theme_color_override("font_color", Color(0.91, 0.92, 0.84, 1.0))
+	_ammo_hud_label.add_theme_color_override("font_outline_color", Color(0.025, 0.03, 0.025, 0.98))
+	_ammo_hud_label.add_theme_constant_override("outline_size", 4)
+	_ammo_hud_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_weapon_hud.add_child(_ammo_hud_label)
+
+	_hit_feedback_label = Label.new()
+	_hit_feedback_label.name = "HitFeedback"
+	_hit_feedback_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	_hit_feedback_label.offset_left = -120.0
+	_hit_feedback_label.offset_top = 34.0
+	_hit_feedback_label.offset_right = 120.0
+	_hit_feedback_label.offset_bottom = 70.0
+	_hit_feedback_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_hit_feedback_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_hit_feedback_label.add_theme_font_size_override("font_size", 17)
+	_hit_feedback_label.add_theme_color_override("font_color", Color(0.94, 0.78, 0.55, 1.0))
+	_hit_feedback_label.add_theme_color_override("font_outline_color", Color(0.025, 0.03, 0.025, 0.98))
+	_hit_feedback_label.add_theme_constant_override("outline_size", 4)
+	_hit_feedback_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_hit_feedback_label.visible = false
+	_weapon_hud.add_child(_hit_feedback_label)
+	_refresh_ammunition_hud()
 
 
 ## Creates one localized survival meter with its current numeric value.
@@ -790,7 +837,9 @@ func _process(delta: float) -> void:
 		_camera_pitch = clampf(_camera_pitch - joypad_look.y * JOYPAD_LOOK_SPEED * delta, -PITCH_LIMIT, PITCH_LIMIT)
 
 	_fire_cooldown = maxf(_fire_cooldown - delta, 0.0)
+	_update_weapon_reload(delta)
 	_update_weapon_firing(delta)
+	_update_hit_feedback(delta)
 	_recoil_pitch = move_toward(_recoil_pitch, 0.0, RECOIL_RECOVERY_SPEED * delta)
 	_crosshair_bloom = move_toward(_crosshair_bloom, 0.0, CROSSHAIR_BLOOM_RECOVERY * delta)
 	if _shot_sequence_reset_timer > 0.0:
@@ -823,16 +872,19 @@ func _update_weapon_firing(delta: float) -> void:
 		_burst_shot_timer -= delta
 		if _burst_shot_timer <= 0.0:
 			_burst_shot_index += 1
-			_fire_weapon_round(_burst_shot_index)
-			_burst_shots_remaining -= 1
-			_burst_shot_timer = BURST_SHOT_INTERVAL
+			if _fire_weapon_round(_burst_shot_index):
+				_burst_shots_remaining -= 1
+				_burst_shot_timer = BURST_SHOT_INTERVAL
+			else:
+				_burst_shots_remaining = 0
 	elif _fire_mode == FireMode.AUTOMATIC and _fire_held and _fire_cooldown <= 0.0:
-		_fire_weapon_round()
+		if not _fire_weapon_round():
+			_fire_held = false
 
 
 ## Starts one trigger action according to the selected single, three-round burst, or automatic mode.
 func _start_weapon_fire() -> void:
-	if _active_weapon_index < 0:
+	if _active_weapon_index < 0 or _is_reloading:
 		return
 
 	match _fire_mode:
@@ -841,20 +893,32 @@ func _start_weapon_fire() -> void:
 				_fire_weapon_round()
 		FireMode.BURST:
 			if _burst_shots_remaining <= 0 and _fire_cooldown <= 0.0:
-				_burst_shots_remaining = BURST_SHOT_COUNT - 1
+				var available_rounds := _weapon_magazine_ammo[_active_weapon_index]
+				if available_rounds <= 0:
+					_refresh_ammunition_hud()
+					return
 				_burst_shot_index = 0
-				_fire_weapon_round(0)
-				_burst_shot_timer = BURST_SHOT_INTERVAL
+				if _fire_weapon_round(0):
+					_burst_shots_remaining = mini(BURST_SHOT_COUNT, available_rounds) - 1
+					_burst_shot_timer = BURST_SHOT_INTERVAL if _burst_shots_remaining > 0 else 0.0
 		FireMode.AUTOMATIC:
 			_fire_held = true
-			if _fire_cooldown <= 0.0:
-				_fire_weapon_round()
+			if _fire_cooldown <= 0.0 and not _fire_weapon_round():
+				_fire_held = false
 
 
-## Computes a mode-dependent spread cone, traces the shot, and adds camera recoil and reticle bloom.
-func _fire_weapon_round(burst_index: int = 0) -> void:
-	if _camera == null or _active_weapon_index < 0:
-		return
+## Computes a mode-dependent spread cone, resolves a hitscan hit, and consumes one magazine round.
+func _fire_weapon_round(burst_index: int = 0) -> bool:
+	if _camera == null or _active_weapon_index < 0 or _is_reloading:
+		return false
+	if _weapon_magazine_ammo[_active_weapon_index] <= 0:
+		_fire_held = false
+		_burst_shots_remaining = 0
+		_refresh_ammunition_hud()
+		return false
+
+	_weapon_magazine_ammo[_active_weapon_index] -= 1
+	_refresh_ammunition_hud()
 
 	var shot_spread := lerpf(HIPFIRE_BASE_SPREAD, ADS_BASE_SPREAD, _aim_blend)
 	match _fire_mode:
@@ -887,10 +951,25 @@ func _fire_weapon_round(burst_index: int = 0) -> void:
 		_shot_directions.pop_front()
 
 	var ray_start := _camera.global_position
-	var ray_end := ray_start + _last_shot_direction * 250.0
+	var ray_end := ray_start + _last_shot_direction * WEAPON_HITSCAN_DISTANCE
 	var query := PhysicsRayQueryParameters3D.create(ray_start, ray_end)
 	query.exclude = [get_rid()]
-	get_world_3d().direct_space_state.intersect_ray(query)
+	query.collide_with_areas = true
+	var hit_result := get_world_3d().direct_space_state.intersect_ray(query)
+	if not hit_result.is_empty():
+		var hit_collider := hit_result.get("collider") as Node
+		if hit_collider != null and hit_collider.has_meta("hit_zone"):
+			var damage_target := hit_collider.get_parent()
+			if damage_target != null and damage_target.has_method("apply_damage"):
+				var hit_zone := StringName(hit_collider.get_meta("hit_zone"))
+				var applied_damage := float(damage_target.call(
+					"apply_damage",
+					WEAPON_BASE_DAMAGE[_active_weapon_index],
+					hit_result["position"],
+					hit_zone
+				))
+				if applied_damage > 0.0:
+					_show_hit_feedback(applied_damage, bool(damage_target.call("is_neutralized")))
 
 	var recoil_amount := RECOIL_PITCH_SINGLE
 	var bloom_amount := CROSSHAIR_BLOOM_SINGLE
@@ -904,6 +983,7 @@ func _fire_weapon_round(burst_index: int = 0) -> void:
 	_crosshair_bloom = minf(_crosshair_bloom + bloom_amount, CROSSHAIR_BLOOM_LIMIT)
 	_fire_cooldown = FIRE_INTERVAL
 	_shot_sequence_reset_timer = SPREAD_SEQUENCE_RESET_TIME
+	return true
 
 
 ## Cycles single fire, three-round burst, and automatic fire and displays the selected mode.
@@ -934,6 +1014,104 @@ func _show_fire_mode() -> void:
 	_fire_mode_label.visible = true
 	_fire_mode_label.modulate.a = 1.0
 	_fire_mode_label_timer = 1.7
+
+
+## Refreshes the active weapon's magazine and reserve ammunition display.
+func _refresh_ammunition_hud() -> void:
+	if _ammo_hud_label == null:
+		return
+	if _active_weapon_index < 0:
+		_ammo_hud_label.text = ""
+		return
+
+	var locale := GameSettings.get_locale()
+	var magazine_ammo := _weapon_magazine_ammo[_active_weapon_index]
+	var reserve_ammo := _weapon_reserve_ammo[_active_weapon_index]
+	if _is_reloading and _reloading_weapon_index == _active_weapon_index:
+		var reload_text := "ПЕРЕЗАРЯДКА" if locale != "en" else "RELOADING"
+		_ammo_hud_label.text = "%s  %.1f" % [reload_text, _reload_timer]
+	elif magazine_ammo <= 0:
+		var empty_text := "ПУСТО — R" if locale != "en" else "EMPTY — R"
+		_ammo_hud_label.text = "%s    %03d" % [empty_text, reserve_ammo]
+	else:
+		var weapon_name := "АК-74М" if _active_weapon_index == WEAPON_AK74M else "АК-12"
+		_ammo_hud_label.text = "%s    %02d / %03d" % [weapon_name, magazine_ammo, reserve_ammo]
+
+
+## Starts a timed reload for the active weapon when its magazine and reserve permit ammunition transfer.
+func _start_weapon_reload() -> void:
+	if _active_weapon_index < 0 or _is_reloading:
+		return
+
+	var magazine_ammo := _weapon_magazine_ammo[_active_weapon_index]
+	if magazine_ammo >= WEAPON_MAGAZINE_CAPACITY or _weapon_reserve_ammo[_active_weapon_index] <= 0:
+		_refresh_ammunition_hud()
+		return
+
+	_is_reloading = true
+	_reloading_weapon_index = _active_weapon_index
+	_reload_timer = WEAPON_RELOAD_DURATION[_active_weapon_index]
+	_fire_held = false
+	_burst_shots_remaining = 0
+	_burst_shot_timer = 0.0
+	_refresh_ammunition_hud()
+
+
+## Advances the reload timer and transfers reserve rounds into the magazine when the action completes.
+func _update_weapon_reload(delta: float) -> void:
+	if not _is_reloading:
+		return
+
+	_reload_timer = maxf(_reload_timer - delta, 0.0)
+	if _reload_timer <= 0.0:
+		_finish_weapon_reload()
+	else:
+		_refresh_ammunition_hud()
+
+
+## Transfers the maximum available number of reserve rounds into the reloading weapon's magazine.
+func _finish_weapon_reload() -> void:
+	if _reloading_weapon_index < 0 or _reloading_weapon_index >= _weapon_magazine_ammo.size():
+		push_error("The active reload references an unavailable weapon slot.")
+		_is_reloading = false
+		_reloading_weapon_index = -1
+		return
+
+	var weapon_index := _reloading_weapon_index
+	var missing_rounds := WEAPON_MAGAZINE_CAPACITY - _weapon_magazine_ammo[weapon_index]
+	var transferred_rounds := mini(missing_rounds, _weapon_reserve_ammo[weapon_index])
+	_weapon_magazine_ammo[weapon_index] += transferred_rounds
+	_weapon_reserve_ammo[weapon_index] -= transferred_rounds
+	_is_reloading = false
+	_reload_timer = 0.0
+	_reloading_weapon_index = -1
+	_refresh_ammunition_hud()
+
+
+## Displays a brief localized hit confirmation after a damageable soldier receives a shot.
+func _show_hit_feedback(applied_damage: float, target_neutralized: bool) -> void:
+	if _hit_feedback_label == null:
+		return
+
+	var locale := GameSettings.get_locale()
+	if target_neutralized:
+		_hit_feedback_label.text = "ЦЕЛЬ УСТРАНЕНА" if locale != "en" else "TARGET NEUTRALIZED"
+	else:
+		_hit_feedback_label.text = "ПОПАДАНИЕ  -%d" % roundi(applied_damage) if locale != "en" else "HIT  -%d" % roundi(applied_damage)
+	_hit_feedback_label.visible = true
+	_hit_feedback_label.modulate.a = 1.0
+	_hit_feedback_timer = 0.85
+
+
+## Fades the hit confirmation label after its display interval.
+func _update_hit_feedback(delta: float) -> void:
+	if _hit_feedback_timer <= 0.0 or _hit_feedback_label == null:
+		return
+
+	_hit_feedback_timer = maxf(_hit_feedback_timer - delta, 0.0)
+	_hit_feedback_label.modulate.a = clampf(_hit_feedback_timer / 0.2, 0.0, 1.0)
+	if _hit_feedback_timer <= 0.0:
+		_hit_feedback_label.visible = false
 
 
 ## Positions the active rifle at the torso carry anchor and solves both arm and fingertip contacts against its grips.
@@ -1331,6 +1509,9 @@ func _switch_weapon(weapon_index: int) -> void:
 		push_error("Requested weapon slot is not available: %d" % weapon_index)
 		return
 
+	_fire_held = false
+	_burst_shots_remaining = 0
+	_burst_shot_timer = 0.0
 	for index in range(_weapon_models.size()):
 		_weapon_models[index].visible = index == weapon_index
 
@@ -1338,6 +1519,7 @@ func _switch_weapon(weapon_index: int) -> void:
 	if _weapon_crosshair != null:
 		_weapon_crosshair.call("set_weapon_profile", weapon_index)
 	_shots_in_sequence = 0
+	_refresh_ammunition_hud()
 	_update_weapon_pose()
 
 
@@ -1357,6 +1539,10 @@ func _unhandled_input(event: InputEvent) -> void:
 			return
 		if key_event.keycode == KEY_V or key_event.physical_keycode == KEY_V:
 			_cycle_fire_mode()
+			get_viewport().set_input_as_handled()
+			return
+		if key_event.keycode == KEY_R or key_event.physical_keycode == KEY_R:
+			_start_weapon_reload()
 			get_viewport().set_input_as_handled()
 			return
 
