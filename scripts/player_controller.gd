@@ -662,10 +662,18 @@ func _prepare_player_animations() -> void:
 	_body_skeleton.force_update_all_bone_transforms()
 
 
-## Distributes camera pitch across the spine, neck, and head while stabilizing the head against locomotion animation.
+## Restores the current animation pose and distributes camera pitch once across the spine, neck, and head.
 func _update_look_skeleton() -> void:
 	if _body_skeleton == null or not _head_reference_ready:
 		return
+
+	for bone_name in HEAD_LOOK_BONE_NAMES:
+		var skeleton_bone_index := _body_skeleton.find_bone(bone_name)
+		if skeleton_bone_index < 0:
+			push_error("The player body skeleton is missing look bone: %s" % bone_name)
+			return
+		_body_skeleton.set_bone_pose(skeleton_bone_index, _body_skeleton.get_bone_rest(skeleton_bone_index))
+	_body_skeleton.force_update_all_bone_transforms()
 
 	if _body_animation_player != null and _body_animation_player.is_playing():
 		_body_animation_player.advance(0.0)
@@ -678,20 +686,15 @@ func _update_look_skeleton() -> void:
 	for bone_index in range(3):
 		var bone_name: String = HEAD_LOOK_BONE_NAMES[bone_index]
 		var skeleton_bone_index := _body_skeleton.find_bone(bone_name)
-		if skeleton_bone_index >= 0:
-			animated_torso_bases[bone_name] = _body_skeleton.get_bone_global_pose(skeleton_bone_index).basis.orthonormalized()
+		animated_torso_bases[bone_name] = _body_skeleton.get_bone_global_pose(skeleton_bone_index).basis.orthonormalized()
 
 	var cumulative_pitch_weight := 0.0
 	for bone_index in range(HEAD_LOOK_BONE_NAMES.size()):
 		var bone_name: String = HEAD_LOOK_BONE_NAMES[bone_index]
 		var skeleton_bone_index := _body_skeleton.find_bone(bone_name)
-		if skeleton_bone_index < 0:
-			push_error("The player body skeleton is missing look bone: %s" % bone_name)
-			continue
-
 		if not _head_rest_global_bases.has(bone_name):
 			push_error("The player head stabilization pose is missing bone: %s" % bone_name)
-			continue
+			return
 
 		var base_global_basis: Basis = animated_torso_bases[bone_name] if bone_index < 3 else _head_rest_global_bases[bone_name]
 		cumulative_pitch_weight += HEAD_LOOK_BONE_WEIGHTS[bone_index]

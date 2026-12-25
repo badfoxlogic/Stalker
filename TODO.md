@@ -5,6 +5,7 @@
 
 ## Player animation and camera
 - [x] Isolate the player's idle animation library, disable idle root-motion and upper-body/head transform tracks, and attach the first-person camera to the `mixamorig_Head` facial surface. Verify the entire 2.5-second idle cycle with deterministic runtime samples.
+- [x] Restore the current animation pose before each spine/neck/head look update so camera pitch never accumulates on the previous frame. Verify 120 repeated updates at neutral, upward, and downward pitch across idle, walk, run, and crouch-walk clips.
 
 ## Startup and scene flow
 - [x] Launch the project through the main menu and verify the Start button switches the active scene to the battlefield with the player body, head camera, survival HUD, weapon HUD, AK-74M, and AK-12 initialized.
