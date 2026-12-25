@@ -105,6 +105,7 @@ enum CharacterCondition {
 }
 
 var _camera: Camera3D
+var _city_panorama_preview := false
 var _weapon_attachment: Node3D
 var _ads_hands_mesh: MeshInstance3D
 var _player_shadow_proxy: MeshInstance3D
@@ -494,27 +495,7 @@ func _build_player_model() -> void:
 				push_error("The soldier body skeleton is missing finger bone: %s" % bone_name)
 				return
 
-	for animation_name in [
-		"idle",
-		"walk",
-		"run",
-		"crouch_idle",
-		"crouch_walk",
-		"sprint",
-		"jump"
-	]:
-		if _body_animation_player.has_animation(animation_name):
-			_body_animation_player.get_animation(animation_name).loop_mode = Animation.LOOP_LINEAR
-		else:
-			push_error("The player body animation is missing: %s" % animation_name)
-
-	for animation_name in ["jump_start", "jump_land"]:
-		if _body_animation_player.has_animation(animation_name):
-			_body_animation_player.get_animation(animation_name).loop_mode = Animation.LOOP_NONE
-		else:
-			push_error("The player body animation is missing: %s" % animation_name)
-
-	_stabilize_player_arm_animations()
+	_prepare_player_animations()
 	_body_animation_player.animation_finished.connect(_on_body_animation_finished)
 	_body_animation_player.play("idle")
 	_body_animation_player.seek(0.2, true)
@@ -569,7 +550,7 @@ func _update_aim_visibility() -> void:
 	if _camera == null:
 		return
 
-	_camera.cull_mask = 1 if _aim_requested else 3
+	_camera.cull_mask = 1 if _aim_requested or _city_panorama_preview else 3
 	if _ads_hands_mesh != null:
 		_ads_hands_mesh.visible = _aim_requested
 	if _weapon_crosshair != null:
@@ -594,12 +575,48 @@ func _build_player_shadow_proxy() -> void:
 	_body_skeleton.add_child(_player_shadow_proxy)
 
 
-## Captures the relaxed weapon-hand pose and removes locomotion tracks that move the weapon-holding arms.
-func _stabilize_player_arm_animations() -> void:
-	_neutral_arm_poses.clear()
-	_body_animation_player.play("idle")
-	_body_animation_player.seek(0.2, true)
-	_body_skeleton.force_update_all_bone_transforms()
+## Creates a player-local animation library, removes idle root and head motion, and preserves the neutral weapon-hand pose across locomotion clips.
+func _prepare_player_animations() -> void:
+	var source_library := _body_animation_player.get_animation_library("")
+	if source_library == null:
+		push_error("The player body animation library is unavailable.")
+		return
+
+	var player_library := source_library.duplicate(true) as AnimationLibrary
+	if player_library == null:
+		push_error("Unable to create a player-local animation library.")
+		return
+
+	_body_animation_player.remove_animation_library("")
+	var library_error := _body_animation_player.add_animation_library("", player_library)
+	if library_error != OK:
+		push_error("Unable to assign the player-local animation library: %s" % error_string(library_error))
+		return
+
+	for animation_name in ["idle", "walk", "run", "crouch_idle", "crouch_walk", "sprint", "jump"]:
+		if not _body_animation_player.has_animation(animation_name):
+			push_error("The player body animation is missing: %s" % animation_name)
+			return
+		_body_animation_player.get_animation(animation_name).loop_mode = Animation.LOOP_LINEAR
+
+	for animation_name in ["jump_start", "jump_land"]:
+		if not _body_animation_player.has_animation(animation_name):
+			push_error("The player body animation is missing: %s" % animation_name)
+			return
+		_body_animation_player.get_animation(animation_name).loop_mode = Animation.LOOP_NONE
+
+	var idle_animation := _body_animation_player.get_animation("idle")
+	var idle_stabilized_bones: Array[String] = ["mixamorig_Hips"]
+	idle_stabilized_bones.append_array(HEAD_LOOK_BONE_NAMES)
+	for track_index in range(idle_animation.get_track_count()):
+		var track_type := idle_animation.track_get_type(track_index)
+		if track_type != Animation.TYPE_POSITION_3D and track_type != Animation.TYPE_ROTATION_3D:
+			continue
+		var track_path := str(idle_animation.track_get_path(track_index))
+		for bone_name in idle_stabilized_bones:
+			if track_path.ends_with(":" + bone_name):
+				idle_animation.track_set_enabled(track_index, false)
+				break
 
 	var arm_bone_names: Array[String] = []
 	arm_bone_names.append_array(RIGHT_ARM_CHAIN)
@@ -607,24 +624,17 @@ func _stabilize_player_arm_animations() -> void:
 	for finger_chain in RIGHT_FINGER_CHAINS + LEFT_FINGER_CHAINS:
 		arm_bone_names.append_array(finger_chain)
 
+	_neutral_arm_poses.clear()
+	_body_animation_player.play("idle")
+	_body_animation_player.seek(0.2, true)
+	_body_skeleton.force_update_all_bone_transforms()
+
 	for bone_name in arm_bone_names:
 		var bone_index := _body_skeleton.find_bone(bone_name)
 		if bone_index >= 0:
 			_neutral_arm_poses[bone_name] = _body_skeleton.get_bone_pose(bone_index)
 
-	for animation_name in [
-		"idle",
-		"walk",
-		"run",
-		"sprint",
-		"crouch_idle",
-		"crouch_walk",
-		"jump",
-		"jump_start",
-		"jump_land"
-	]:
-		if not _body_animation_player.has_animation(animation_name):
-			continue
+	for animation_name in ["idle", "walk", "run", "sprint", "crouch_idle", "crouch_walk", "jump", "jump_start", "jump_land"]:
 		var animation := _body_animation_player.get_animation(animation_name)
 		for track_index in range(animation.get_track_count()):
 			var track_path := str(animation.track_get_path(track_index))
@@ -681,7 +691,7 @@ func _update_look_skeleton() -> void:
 	_body_skeleton.force_update_all_bone_transforms()
 
 
-## Positions the camera at a stable player-root eye height and blends the weapon between torso carry and camera-aligned ADS poses.
+## Anchors the camera to the animated facial surface and blends the weapon between torso carry and camera-aligned ADS poses.
 func _update_first_person_camera_pose() -> void:
 	if _camera == null or _weapon_attachment == null or not _head_reference_ready:
 		return
@@ -689,8 +699,9 @@ func _update_first_person_camera_pose() -> void:
 	var player_basis := global_transform.basis.orthonormalized()
 	var head_pose := _body_skeleton.get_bone_global_pose(_head_bone_index)
 	var head_transform := _body_skeleton.global_transform * head_pose
-	var camera_height := lerpf(1.68, 1.12, _crouch_blend)
-	var camera_position := global_position + global_transform.basis.y * camera_height - global_transform.basis.z * 0.18
+	var head_basis := head_transform.basis.orthonormalized()
+	var face_surface_position := head_transform * HEAD_FACE_SURFACE_POINT
+	var camera_position := face_surface_position + head_basis.z * HEAD_FACE_CAMERA_CLEARANCE
 	var camera_basis := player_basis * Basis(Vector3.RIGHT, _camera_pitch + _recoil_pitch)
 	_camera.global_transform = Transform3D(camera_basis.orthonormalized(), camera_position)
 
@@ -720,6 +731,27 @@ func _update_first_person_camera_pose() -> void:
 	var weapon_position := hip_weapon_position
 	var weapon_basis := hip_weapon_basis.slerp(_camera.global_transform.basis.orthonormalized(), _aim_blend).orthonormalized()
 	_weapon_attachment.global_transform = Transform3D(weapon_basis, weapon_position)
+
+
+
+## Configures a clean city panorama view without first-person body, weapon, shadow, or HUD overlays.
+func configure_city_panorama_preview() -> void:
+	_city_panorama_preview = true
+	if _camera == null or _weapon_attachment == null:
+		push_error("The city panorama preview requires an initialized first-person camera and weapon attachment.")
+		return
+
+	_camera.cull_mask = 1
+	_weapon_attachment.visible = false
+
+	if _ads_hands_mesh != null:
+		_ads_hands_mesh.visible = false
+	if _player_shadow_proxy != null:
+		_player_shadow_proxy.visible = false
+	if _status_hud != null:
+		_status_hud.visible = false
+	if _weapon_hud != null:
+		_weapon_hud.visible = false
 
 
 ## Creates the face-anchored camera, the independently oriented weapon attachment, and the rifle view models.

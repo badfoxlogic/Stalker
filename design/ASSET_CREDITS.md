@@ -159,3 +159,26 @@ Generic AK от loafbrr_1 с OpenGameArt использовался как пе�
 - Использование: батченные пятна сухой опавшей листвы на лесном полу.
 
 PBR-карты подключаются через `StandardMaterial3D` с triplanar-проекцией. Карты нормалей используют OpenGL-ориентацию.
+
+
+## Небо Припяти — Poly Haven
+
+- Название: **Kloofendal Overcast (Pure Sky)**.
+- Автор: Greg Zaal.
+- Источник: https://polyhaven.com/a/kloofendal_overcast_puresky
+- Лицензия: CC0 1.0 Universal.
+- Runtime-ресурс: `assets/environment/pripyat/kloofendal_overcast_puresky_2k.hdr`.
+- Использование: панорамное HDR-окружение, облачный свет, освещение и отражения в городской сцене.
+
+
+## Модульный фасад жилых домов — Poly Haven
+
+- Название: **Modular Urban Apartments Facade**.
+- Автор: James Ray Cock.
+- Источник: https://polyhaven.com/a/modular_urban_apartments_facade
+- Лицензия: CC0 1.0 Universal.
+- Формат: glTF 2.0, версия ресурсов 1K.
+- Runtime-сцена: `assets/environment/facades/modular_urban_apartments_facade/modular_urban_apartments_facade_1k.gltf`.
+- Геометрия: 147 исходных модулей, включая штукатурные панели с оконными проёмами, оконные блоки со стеклом, двери, цокольные элементы, карнизы и угловые секции.
+- Материалы: PBR-атласы albedo, OpenGL normal и ARM для штукатурки, стекла, оконных/дверных элементов и декоративной отделки.
+- Использование: пакетированные фасадные панели, оконные блоки, межэтажные карнизы и цоколи зданий Припяти.

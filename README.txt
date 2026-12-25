@@ -116,17 +116,21 @@ Gameplay pause and exit:
 Project structure:
 - scenes/main_menu.tscn — localized startup audio warning, two splash screens, main menu, language picker, and settings.
 - scenes/battlefield.tscn — trench battlefield and the current main playable scene.
-- scenes/pripyat_city.tscn — standalone abandoned-city panorama with the Ferris wheel, residential towers, civic buildings, and leafless forest.
+- scenes/pripyat_city.tscn — default visual-development scene with an elevated rooftop view of the abandoned city, Ferris wheel, residential towers, civic buildings, and leafless forest.
 - scripts/graphics_settings.gd — graphics profiles and persistence.
 - scripts/game_settings.gd — language, master audio, keyboard/gamepad InputMap bindings, and settings persistence.
 - scripts/main_menu.gd — localized menus, audio warning, language flags, graphics/audio/control settings, input remapping, keyboard navigation, and quit confirmation.
 - scripts/weapon_crosshair.gd — weapon-specific ADS reticle geometry, visibility, and spread response.
 - scripts/soldier_target.gd — soldier health, head/torso/pelvis hitboxes, damage feedback, and neutralized state.
-- scripts/player_controller.gd — smoothed movement aligned with the soldier's anatomical front, relaxed crouch and sprint locomotion, face-anchored camera, same-direction camera and spine/neck/head pitch, torso-anchored two-handed rifle IK with outward elbow poles and bounded torso pitch, camera-aligned ADS, survival status HUD, single-player pause, and multiplayer return-to-menu confirmation.
+- scripts/player_controller.gd — smoothed movement aligned with the soldier's anatomical front, relaxed crouch and sprint locomotion, face-anchored camera, same-direction camera and spine/neck/head pitch, torso-anchored two-handed rifle IK with outward elbow poles and bounded torso pitch, camera-aligned ADS, scene-specific clean city panorama camera mode, survival status HUD, single-player pause, and multiplayer return-to-menu confirmation.
 - scripts/status_emblem.gd — isolated stationary side-view 3D player pose preview with live skeletal IK synchronization, matching AK-74M/AK-12 weapon transforms and active-slot visibility, condition ring, and localized radial damage flash.
 - scripts/battlefield.gd — battlefield geometry, generated PBR environment textures, soldier actors whose facing direction follows their patrol path, and localized gameplay hints.
-- scripts/pripyat_city.gd — Pripyat city composition, six CC0 triplanar PBR material sets, 816 front and 816 side framed windows, 113 modular balconies, boarded damaged glazing, panel seams, concrete water streaks, 92 AC units, drainage pipes, rooftop ventilation, water tanks, antennas, bark-textured trees, PBR forest ground, 149 batched dry-leaf patches, wet roadway puddles, animated ground mist, rising smoke, camera-centered rain, filmic tonemapping, and first-person player setup.
-- assets/environment/pripyat/ — six Poly Haven CC0 PBR texture sets for concrete, painted plaster, asphalt, tree bark, forest soil, and dry leaves; building and road maps are 2K, forest maps are 1K, and each set includes albedo, OpenGL normal, roughness, and AO maps.
+- scripts/pripyat_city.gd — Pripyat city composition with overcast HDRI lighting, imported 1K modular plaster/window/cornice/base modules, 816 front and 816 side windows, 113 balconies, damaged glazing, panel seams, concrete water streaks, 92 AC units, drainage pipes, roof ventilation, water tanks, antennas, 2K/1K PBR concrete/asphalt/bark/forest-floor textures, tapered trees with radial branches, batched dry-leaf patches, roadway puddles, animated ground mist, smoke, rain, filmic tonemapping, corrected unit-length architectural rods, corrected foreground roof parapet elevations, a 25-metre open observation deck with four steel support legs, a clean downward city panorama view, and a medium-quality city preview profile.
+- assets/environment/pripyat/ — six Poly Haven CC0 PBR texture sets for concrete, painted plaster, asphalt, tree bark, forest soil, and dry leaves; building and road maps are 2K, forest maps are 1K, and each set includes albedo, OpenGL normal, roughness, and AO maps; includes the 2K overcast HDRI panorama.
+- assets/environment/facades/modular_urban_apartments_facade/ — 1K Poly Haven CC0 glTF modular apartment facade kit with 147 imported modules and 12 PBR texture maps.
+- Play.bat — launches the default Pripyat visual-development scene using the Mobile renderer.
+- PlayCity.bat — launches the standalone Pripyat city scene using the Mobile renderer.
+- PlayGame.bat — launches the original main menu and trench gameplay flow using the Mobile renderer.
 - assets/fonts/RobotoCondensed.ttf — bundled Latin and Cyrillic interface font (SIL Open Font License 1.1).
 - assets/ui/flag_ru.svg and assets/ui/flag_en.svg — language selection flags.
 - tools/verify_audio_output_warning.gd — headless verification of the missing-audio warning, both splash screens, and the one-time startup flow across menu reloads.
@@ -140,7 +144,7 @@ Project structure:
 - tools/verify_ak74m_runtime.gd — headless validation of both first-person weapons, materials, geometry, orientation, and switching.
 - tools/verify_weapon_runtime.gd — headless validation of ADS shadow configuration, weapon reticles, movement scaling, fire modes, burst length, and ballistic spread.
 - tools/verify_combat_runtime.gd — headless validation of hitscan damage, soldier hit zones, magazine consumption, reload timing, and reserve ammunition.
-- tools/verify_pripyat_city_runtime.gd — headless validation of city architecture, front and side window modules, facade MultiMesh batching, balconies, damaged glazing, AC units, roof equipment, water tanks, antennas, bark and forest-floor PBR maps, leaf-litter instancing, puddles, rain, fog sheets, smoke emitters, graphics profiles, and rooftop player spawn.
+- tools/verify_pripyat_city_runtime.gd — headless validation of city architecture, front and side window modules, facade MultiMesh batching, balconies, damaged glazing, AC units, roof equipment, water tanks, antennas, bark and forest-floor PBR maps, leaf-litter instancing, puddles, rain, fog sheets, smoke emitters, graphics profiles, rod lengths, roof parapet elevations, clean camera visibility layers, and the elevated observation deck panorama.
 - tools/verify_player_body_runtime.gd — headless validation of relaxed player and NPC stances, isolated side-view HUD preview, camera motion, ADS, weapon grip alignment, movement, and jumping.
 
 Current first-person weapons:

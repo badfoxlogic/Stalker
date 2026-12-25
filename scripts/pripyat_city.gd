@@ -1,7 +1,7 @@
 extends Node3D
 
-const PLAYER_SPAWN_POSITION := Vector3(0.0, 10.0, 48.0)
-const CITY_GROUND_SIZE := Vector3(240.0, 1.0, 240.0)
+const PLAYER_SPAWN_POSITION := Vector3(0.0, 25.22, 45.45)
+const CITY_GROUND_SIZE := Vector3(2400.0, 1.0, 2400.0)
 const CITY_BUILDING_GROUP := "pripyat_buildings"
 
 var _random := RandomNumberGenerator.new()
@@ -34,6 +34,14 @@ var _facade_instance_count := 0
 var _tree_trunk_transforms: Array[Transform3D] = []
 var _tree_branch_transforms: Array[Transform3D] = []
 var _leaf_litter_transforms: Array[Transform3D] = []
+var _facade_wall_large_mesh: Mesh
+var _facade_wall_small_mesh: Mesh
+var _facade_window_large_mesh: Mesh
+var _facade_window_small_mesh: Mesh
+var _facade_cornice_mesh: Mesh
+var _facade_base_mesh: Mesh
+var _facade_module_wall_count := 0
+var _facade_module_window_count := 0
 
 
 ## Builds the Pripyat city panorama, abandoned buildings, Ferris wheel, leafless forest, and first-person player.
@@ -55,6 +63,7 @@ func _ready() -> void:
 	_spawn_player()
 	_attach_rain_to_player()
 	_build_hud()
+	GraphicsSettings.current_quality = "Средний"
 	GraphicsSettings.apply_quality()
 
 
@@ -86,6 +95,62 @@ func _create_materials() -> void:
 	_puddle_material.clearcoat = 0.72
 	_puddle_material.clearcoat_roughness = 0.08
 	_water_stain_material = _make_material(Color(0.11, 0.13, 0.12), 0.99)
+	_load_facade_modules()
+
+
+## Loads the reusable plaster wall and glazed window meshes from the imported Poly Haven modular facade kit.
+func _load_facade_modules() -> void:
+	const FACADE_SCENE_PATH := "res://assets/environment/facades/modular_urban_apartments_facade/modular_urban_apartments_facade_1k.gltf"
+	var facade_scene := load(FACADE_SCENE_PATH) as PackedScene
+	if facade_scene == null:
+		push_error("The modular urban apartments facade scene is unavailable: %s" % FACADE_SCENE_PATH)
+		return
+
+	var facade_root := facade_scene.instantiate()
+	_facade_wall_large_mesh = _find_facade_module(facade_root, "wall_window_centered_large_01")
+	_facade_wall_small_mesh = _find_facade_module(facade_root, "wall_window_centered_small_01")
+	_facade_window_large_mesh = _find_facade_module(facade_root, "window_centered_large_01")
+	_facade_window_small_mesh = _find_facade_module(facade_root, "window_centered_small_01")
+	_facade_cornice_mesh = _find_facade_module(facade_root, "cornice_standard_standard_01")
+	_facade_base_mesh = _find_facade_module(facade_root, "base_standard_01")
+	facade_root.free()
+
+	if _facade_wall_large_mesh == null or _facade_wall_small_mesh == null or _facade_window_large_mesh == null or _facade_window_small_mesh == null or _facade_cornice_mesh == null or _facade_base_mesh == null:
+		push_error("The modular facade kit requires both wall-window modules and their matching glazing meshes.")
+		return
+
+	var facade_plaster_material := _light_concrete_material.duplicate() as StandardMaterial3D
+	facade_plaster_material.albedo_color = Color(0.78, 0.84, 0.86)
+	var large_wall_array := _facade_wall_large_mesh as ArrayMesh
+	var small_wall_array := _facade_wall_small_mesh as ArrayMesh
+	if large_wall_array == null or small_wall_array == null:
+		push_error("The imported plaster facade modules must use ArrayMesh resources.")
+		return
+	large_wall_array.surface_set_material(0, facade_plaster_material)
+	small_wall_array.surface_set_material(0, facade_plaster_material)
+
+	var facade_trim_material := _stained_concrete_material.duplicate() as StandardMaterial3D
+	facade_trim_material.albedo_color = Color(0.72, 0.75, 0.73)
+	var cornice_array := _facade_cornice_mesh as ArrayMesh
+	var base_array := _facade_base_mesh as ArrayMesh
+	if cornice_array == null or base_array == null:
+		push_error("The imported facade cornice and base modules must use ArrayMesh resources.")
+		return
+	cornice_array.surface_set_material(0, facade_trim_material)
+	base_array.surface_set_material(0, facade_trim_material)
+
+
+## Finds a named imported MeshInstance3D and returns its shared mesh resource.
+func _find_facade_module(parent: Node, module_name: String) -> Mesh:
+	if parent.name == module_name:
+		var module := parent as MeshInstance3D
+		if module != null:
+			return module.mesh
+	for child in parent.get_children():
+		var mesh := _find_facade_module(child, module_name)
+		if mesh != null:
+			return mesh
+	return null
 
 
 ## Establishes an overcast sky, low-contrast sunlight, ambient fill, and atmospheric distance fog.
@@ -97,33 +162,34 @@ func _build_environment() -> void:
 
 	var environment := Environment.new()
 	environment.background_mode = Environment.BG_SKY
-	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	environment.ambient_light_color = Color(0.55, 0.57, 0.56)
-	environment.ambient_light_energy = 0.74
-	environment.reflected_light_source = Environment.REFLECTION_SOURCE_BG
+	environment.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+	environment.ambient_light_energy = 0.58
+	environment.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
+	environment.background_energy_multiplier = 0.70
 	environment.glow_enabled = true
 	environment.glow_intensity = 0.18
 	environment.glow_strength = 0.35
 	environment.glow_bloom = 0.055
 	environment.glow_hdr_threshold = 1.35
 	environment.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-	environment.tonemap_exposure = 0.92
+	environment.tonemap_exposure = 0.88
 	environment.fog_enabled = true
-	environment.fog_light_color = Color(0.55, 0.57, 0.58)
-	environment.fog_density = 0.0065
-	environment.fog_sky_affect = 0.82
+	environment.fog_light_color = Color(0.54, 0.58, 0.62)
+	environment.fog_density = 0.0027
+	environment.fog_sky_affect = 0.62
 	environment.adjustment_enabled = true
-	environment.adjustment_brightness = 0.94
-	environment.adjustment_contrast = 1.08
-	environment.adjustment_saturation = 0.62
+	environment.adjustment_brightness = 0.96
+	environment.adjustment_contrast = 1.20
+	environment.adjustment_saturation = 0.82
 
 	var sky := Sky.new()
-	var sky_material := ProceduralSkyMaterial.new()
-	sky_material.sky_top_color = Color(0.39, 0.43, 0.46)
-	sky_material.sky_horizon_color = Color(0.76, 0.77, 0.75)
-	sky_material.ground_bottom_color = Color(0.28, 0.30, 0.29)
-	sky_material.ground_horizon_color = Color(0.58, 0.59, 0.56)
-	sky_material.sun_angle_max = 24.0
+	var sky_material := PanoramaSkyMaterial.new()
+	var sky_texture := load("res://assets/environment/pripyat/kloofendal_overcast_puresky_2k.hdr") as Texture2D
+	if sky_texture == null:
+		push_error("The Pripyat overcast HDRI sky texture is unavailable.")
+		return
+	sky_material.panorama = sky_texture
+	sky_material.energy_multiplier = 1.0
 	sky.sky_material = sky_material
 	environment.sky = sky
 	world_environment.environment = environment
@@ -133,23 +199,24 @@ func _build_environment() -> void:
 	sunlight.name = "CloudFilteredSunlight"
 	sunlight.rotation_degrees = Vector3(-34.0, -24.0, 0.0)
 	sunlight.light_color = Color(0.88, 0.86, 0.81)
-	sunlight.light_energy = 0.72
+	sunlight.light_energy = 0.76
 	sunlight.shadow_enabled = true
-	sunlight.directional_shadow_max_distance = 105.0
+	sunlight.directional_shadow_max_distance = 88.0
 	sunlight.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
 	sunlight.shadow_bias = 0.055
-	sunlight.shadow_normal_bias = 1.15
+	sunlight.shadow_normal_bias = 0.72
 	sunlight.add_to_group("quality_shadows")
 	add_child(sunlight)
 
 
 ## Creates the broad neglected ground plane, cracked access roads, and concrete viewing-block foundation.
 func _build_ground() -> void:
-	var ground_material := _make_concrete_material(Color(0.10, 0.11, 0.095), Color(0.26, 0.27, 0.23), 819)
+	var ground_material := _forest_ground_material.duplicate() as StandardMaterial3D
+	ground_material.albedo_color = Color(0.68, 0.71, 0.65)
 	var road_material := _asphalt_material
 	var faded_marking_material := _make_material(Color(0.34, 0.34, 0.29), 0.98)
 
-	_add_static_box(self, CITY_GROUND_SIZE, Vector3(0.0, -0.55, -30.0), ground_material, "CityGround")
+	_add_static_box(self, CITY_GROUND_SIZE, Vector3(0.0, -0.55, -850.0), ground_material, "CityGround")
 	_add_box(self, Vector3(17.0, 0.08, 118.0), Vector3(1.0, -0.035, -31.0), road_material)
 	_add_box(self, Vector3(17.0, 0.09, 0.18), Vector3(1.0, 0.025, -31.0), faded_marking_material)
 	_add_box(self, Vector3(0.16, 0.09, 12.0), Vector3(-7.1, 0.025, -31.0), faded_marking_material)
@@ -185,21 +252,25 @@ func _build_foreground_rooftops() -> void:
 		false
 	)
 
-	_add_roof_parapet(self, Vector3(34.0, 9.8, 21.0), Vector3(0.0, 30.0, 30.0), 0.42)
-	_add_roof_parapet(self, Vector3(17.0, 7.8, 18.0), Vector3(27.0, 29.0, 29.0), 0.34)
+	_add_roof_parapet(self, Vector3(34.0, 9.8, 21.0), Vector3(0.0, 4.9, 30.0), 0.42)
+	_add_roof_parapet(self, Vector3(17.0, 7.8, 18.0), Vector3(27.0, 3.9, 29.0), 0.34)
 	_add_roof_installations(Vector3(-9.0, 9.84, 27.0), 7)
 	_add_roof_installations(Vector3(5.0, 9.84, 34.0), 5)
 	_build_observation_platform()
 
 
-## Creates a narrow elevated observation platform in front of the roofline with a walkable surface and steel supports.
+## Creates an open 25-metre observation deck with four steel support columns and a walkable collision surface.
 func _build_observation_platform() -> void:
+	const PLATFORM_CENTER := Vector3(0.0, 25.0, 48.0)
+	const DECK_TOP := 25.22
+
 	var platform := StaticBody3D.new()
 	platform.name = "RooftopObservationPlatform"
 	platform.add_to_group("pripyat_observation_platform")
-	platform.position = Vector3(0.0, 9.78, 48.0)
+	platform.position = PLATFORM_CENTER
 
 	var deck := MeshInstance3D.new()
+	deck.name = "ObservationDeck"
 	var deck_mesh := BoxMesh.new()
 	deck_mesh.size = Vector3(9.0, 0.44, 6.0)
 	deck.mesh = deck_mesh
@@ -215,9 +286,14 @@ func _build_observation_platform() -> void:
 
 	for x_position in [-3.8, 3.8]:
 		for z_position in [-2.4, 2.4]:
-			_add_rod(self, Vector3(x_position, 0.0, 48.0 + z_position), Vector3(x_position, 9.55, 48.0 + z_position), 0.14, _rust_material)
+			_add_rod(
+				self,
+				Vector3(x_position, 0.0, PLATFORM_CENTER.z + z_position),
+				Vector3(x_position, DECK_TOP - 0.18, PLATFORM_CENTER.z + z_position),
+				0.14,
+				_rust_material
+			)
 
-	_add_rod(self, Vector3(-3.8, 10.0, 50.4), Vector3(3.8, 10.0, 50.4), 0.07, _metal_material)
 
 
 ## Places the central white concrete civic building, long public hall, stairwell wings, and smaller service blocks.
@@ -342,7 +418,12 @@ func _build_building_facade(building: Node3D, building_size: Vector3, floor_coun
 	var front_z := depth * 0.5 + 0.055
 	var is_residential := building.name.contains("Apartment") or building.name.contains("Residential")
 
-	var glazing_transforms: Array[Transform3D] = []
+	var wall_large_transforms: Array[Transform3D] = []
+	var wall_small_transforms: Array[Transform3D] = []
+	var window_large_transforms: Array[Transform3D] = []
+	var window_small_transforms: Array[Transform3D] = []
+	var cornice_transforms: Array[Transform3D] = []
+	var base_transforms: Array[Transform3D] = []
 	var broken_glazing_transforms: Array[Transform3D] = []
 	var concrete_detail_transforms: Array[Transform3D] = []
 	var metal_detail_transforms: Array[Transform3D] = []
@@ -355,48 +436,40 @@ func _build_building_facade(building: Node3D, building_size: Vector3, floor_coun
 			var window_x := -width * 0.5 + side_margin + float(column_index) * column_step + column_step * 0.5
 			var pane_width := window_width * _random.randf_range(0.88, 1.0)
 			var pane_height := window_height * _random.randf_range(0.88, 1.0)
-			var pane_depth := 0.075
-			var pane_center := Vector3(window_x, window_y, front_z)
 			var is_broken := _random.randf() < 0.13
-			var pane_transform := _box_instance_transform(Vector3(pane_width, pane_height, pane_depth), pane_center)
+			var use_small_window := _random.randf() < 0.22
+			var module_transform := _facade_panel_transform(column_step, floor_step, window_x, window_y, front_z)
+			var module_scale_x := column_step / 3.0
+			var module_scale_y := floor_step / 3.0
+			var module_origin_x := window_x + module_scale_x * 1.5
+			cornice_transforms.append(Transform3D(
+				Basis().scaled(Vector3(module_scale_x, 1.0, module_scale_x)),
+				Vector3(module_origin_x, window_y + module_scale_y * 1.5, front_z + 0.04)
+			))
+			if floor_index == 0:
+				base_transforms.append(Transform3D(
+					Basis().scaled(Vector3(module_scale_x, 1.0, module_scale_x)),
+					Vector3(module_origin_x, -height * 0.5 + bottom_margin - 0.75, front_z + 0.04)
+				))
+			if use_small_window:
+				wall_small_transforms.append(module_transform)
+				if not is_broken:
+					window_small_transforms.append(module_transform)
+			else:
+				wall_large_transforms.append(module_transform)
+				if not is_broken:
+					window_large_transforms.append(module_transform)
 
 			if is_broken:
-				broken_glazing_transforms.append(pane_transform)
+				broken_glazing_transforms.append(_box_instance_transform(
+					Vector3(pane_width, pane_height, 0.06),
+					Vector3(window_x, window_y, front_z + 0.08)
+				))
 				_broken_window_count += 1
-			else:
-				glazing_transforms.append(pane_transform)
 
 			_facade_window_count += 1
-
-			var frame_depth := 0.17
-			var frame_width := 0.075
-			var frame_front_z := front_z + 0.035
 			var half_pane_width := pane_width * 0.5
 			var half_pane_height := pane_height * 0.5
-			var side_frame_height := pane_height + frame_width * 1.65
-			var frame_y := window_y
-			concrete_detail_transforms.append(_box_instance_transform(
-				Vector3(pane_width + frame_width * 1.5, frame_width, frame_depth),
-				Vector3(window_x, frame_y + half_pane_height + frame_width * 0.5, frame_front_z)
-			))
-			concrete_detail_transforms.append(_box_instance_transform(
-				Vector3(pane_width + frame_width * 1.5, frame_width * 1.2, frame_depth * 1.5),
-				Vector3(window_x, frame_y - half_pane_height - frame_width * 0.55, frame_front_z + 0.035)
-			))
-			concrete_detail_transforms.append(_box_instance_transform(
-				Vector3(frame_width, side_frame_height, frame_depth),
-				Vector3(window_x - half_pane_width - frame_width * 0.5, frame_y, frame_front_z)
-			))
-			concrete_detail_transforms.append(_box_instance_transform(
-				Vector3(frame_width, side_frame_height, frame_depth),
-				Vector3(window_x + half_pane_width + frame_width * 0.5, frame_y, frame_front_z)
-			))
-
-			if pane_width > 1.15 and _random.randf() < 0.62:
-				concrete_detail_transforms.append(_box_instance_transform(
-					Vector3(frame_width * 0.72, pane_height, frame_depth * 0.82),
-					Vector3(window_x, window_y, frame_front_z - 0.025)
-				))
 
 			if is_broken and _random.randf() < 0.52:
 				for board_index in range(2):
@@ -505,7 +578,14 @@ func _build_building_facade(building: Node3D, building_size: Vector3, floor_coun
 				Vector3(drain_x, bracket_y, front_z + 0.18)
 			))
 
-	_add_facade_multimesh(building, "WindowGlazing", glazing_transforms, _window_material)
+	_facade_module_wall_count += wall_large_transforms.size() + wall_small_transforms.size()
+	_facade_module_window_count += window_large_transforms.size() + window_small_transforms.size()
+	_add_facade_mesh_multimesh(building, "FacadeWallModulesLarge", _facade_wall_large_mesh, wall_large_transforms, "pripyat_facade_wall_modules")
+	_add_facade_mesh_multimesh(building, "FacadeWallModulesSmall", _facade_wall_small_mesh, wall_small_transforms, "pripyat_facade_wall_modules")
+	_add_facade_mesh_multimesh(building, "FacadeWindowModulesLarge", _facade_window_large_mesh, window_large_transforms, "pripyat_facade_window_modules")
+	_add_facade_mesh_multimesh(building, "FacadeWindowModulesSmall", _facade_window_small_mesh, window_small_transforms, "pripyat_facade_window_modules")
+	_add_facade_mesh_multimesh(building, "FacadeFloorCornices", _facade_cornice_mesh, cornice_transforms, "pripyat_facade_trim_modules")
+	_add_facade_mesh_multimesh(building, "FacadeBasePlinth", _facade_base_mesh, base_transforms, "pripyat_facade_trim_modules")
 	_add_facade_multimesh(building, "BrokenWindowGlazing", broken_glazing_transforms, _broken_window_material)
 	_add_facade_multimesh(building, "ConcreteWindowFramesAndBalconies", concrete_detail_transforms, _stained_concrete_material)
 	_add_facade_multimesh(building, "MetalBalconyRailsAndDrainage", metal_detail_transforms, _metal_material)
@@ -667,10 +747,12 @@ func _build_roof_details(building: Node3D, building_size: Vector3, enabled: bool
 ## Adds a raised concrete parapet around a roof with a deliberately uneven and weathered edge.
 func _add_roof_parapet(parent: Node3D, building_size: Vector3, building_position: Vector3, height: float) -> void:
 	var y_position := building_position.y + building_size.y * 0.5 + height * 0.5
-	_add_box(parent, Vector3(building_size.x, height, 0.28), Vector3(building_position.x, y_position, building_position.z + building_size.z * 0.5), _concrete_material)
-	_add_box(parent, Vector3(building_size.x, height, 0.28), Vector3(building_position.x, y_position, building_position.z - building_size.z * 0.5), _concrete_material)
-	_add_box(parent, Vector3(0.28, height, building_size.z), Vector3(building_position.x + building_size.x * 0.5, y_position, building_position.z), _concrete_material)
-	_add_box(parent, Vector3(0.28, height, building_size.z), Vector3(building_position.x - building_size.x * 0.5, y_position, building_position.z), _concrete_material)
+	var front_parapet := _add_box(parent, Vector3(building_size.x, height, 0.28), Vector3(building_position.x, y_position, building_position.z + building_size.z * 0.5), _concrete_material)
+	var rear_parapet := _add_box(parent, Vector3(building_size.x, height, 0.28), Vector3(building_position.x, y_position, building_position.z - building_size.z * 0.5), _concrete_material)
+	var right_parapet := _add_box(parent, Vector3(0.28, height, building_size.z), Vector3(building_position.x + building_size.x * 0.5, y_position, building_position.z), _concrete_material)
+	var left_parapet := _add_box(parent, Vector3(0.28, height, building_size.z), Vector3(building_position.x - building_size.x * 0.5, y_position, building_position.z), _concrete_material)
+	for parapet in [front_parapet, rear_parapet, right_parapet, left_parapet]:
+		parapet.add_to_group("pripyat_roof_parapets")
 
 
 ## Scatters low roof vents, weathered air ducts, and abandoned maintenance housings over a rooftop.
@@ -721,14 +803,14 @@ func _build_external_fire_escape(origin: Vector3, height: float) -> void:
 func _build_ferris_wheel() -> void:
 	var wheel := Node3D.new()
 	wheel.name = "PripyatFerrisWheel"
-	wheel.position = Vector3(-22.0, 0.0, -25.0)
+	wheel.position = Vector3(-62.0, 0.0, -46.0)
 	wheel.add_to_group("pripyat_ferris_wheel")
 	add_child(wheel)
 
-	var center := Vector3(0.0, 13.0, 0.0)
-	var radius := 10.7
-	var inner_radius := 9.9
-	var segment_count := 40
+	var center := Vector3(0.0, 15.5, 0.0)
+	var radius := 14.0
+	var inner_radius := 12.8
+	var segment_count := 48
 	var outer_points: Array[Vector3] = []
 	var inner_points: Array[Vector3] = []
 
@@ -742,22 +824,22 @@ func _build_ferris_wheel() -> void:
 		_add_rod(wheel, outer_points[index], outer_points[next_index], 0.16, _rust_material)
 		_add_rod(wheel, inner_points[index], inner_points[next_index], 0.11, _metal_material)
 
-	for spoke_index in range(24):
-		var angle := TAU * float(spoke_index) / 24.0
+	for spoke_index in range(28):
+		var angle := TAU * float(spoke_index) / 28.0
 		var outer_point := center + Vector3(cos(angle) * radius, sin(angle) * radius, 0.0)
 		var inner_point := center + Vector3(cos(angle) * 1.05, sin(angle) * 1.05, 0.0)
 		_add_rod(wheel, inner_point, outer_point, 0.085, _metal_material)
 
-	_add_rod(wheel, Vector3(-4.1, 0.4, 0.0), center, 0.46, _rust_material)
-	_add_rod(wheel, Vector3(4.1, 0.4, 0.0), center, 0.46, _rust_material)
-	_add_rod(wheel, Vector3(-4.1, 0.4, 0.0), Vector3(4.1, 0.4, 0.0), 0.38, _rust_material)
+	_add_rod(wheel, Vector3(-5.2, 0.4, 0.0), center, 0.56, _rust_material)
+	_add_rod(wheel, Vector3(5.2, 0.4, 0.0), center, 0.56, _rust_material)
+	_add_rod(wheel, Vector3(-5.2, 0.4, 0.0), Vector3(5.2, 0.4, 0.0), 0.44, _rust_material)
 	_add_cylinder(wheel, 0.66, 1.15, center, _dark_concrete_material, Vector3(90.0, 0.0, 0.0))
 
 	var cabin_material := _make_material(Color(0.67, 0.61, 0.29), 0.82)
-	for cabin_index in range(20):
-		var angle := TAU * float(cabin_index) / 20.0
-		var cabin_position := center + Vector3(cos(angle) * (radius + 0.4), sin(angle) * (radius + 0.4), 0.0)
-		_add_box(wheel, Vector3(0.78, 0.9, 0.62), cabin_position, cabin_material)
+	for cabin_index in range(24):
+		var angle := TAU * float(cabin_index) / 24.0
+		var cabin_position := center + Vector3(cos(angle) * (radius + 0.42), sin(angle) * (radius + 0.42), 0.0)
+		_add_box(wheel, Vector3(0.92, 1.05, 0.72), cabin_position, cabin_material)
 		_add_rod(
 			wheel,
 			cabin_position + Vector3(0.0, 0.45, 0.0),
@@ -820,38 +902,50 @@ func _build_leaf_litter() -> void:
 	add_child(leaf_instance)
 
 
-## Builds a large leafless forest using batched cylinder instances for tree trunks and branching limbs.
+## Builds tapered leafless trees with radial primary limbs and secondary twigs in two batched forest meshes.
 func _build_leafless_forest() -> void:
-	for index in range(430):
+	for index in range(650):
 		var tree_x := _random.randf_range(-105.0, 105.0)
-		var tree_z := _random.randf_range(-132.0, 20.0)
-		if absf(tree_x) < 35.0 and tree_z > -20.0 and tree_z < 15.0:
+		var tree_z := _random.randf_range(-132.0, -55.0)
+		if absf(tree_x) < 58.0 and tree_z > -100.0:
 			continue
-		if absf(tree_x) < 45.0 and tree_z < -35.0 and tree_z > -90.0:
+		if absf(tree_x + 62.0) < 24.0 and tree_z > -160.0 and tree_z < -10.0:
 			continue
 
 		var height := _random.randf_range(8.0, 16.0)
 		var base := Vector3(tree_x, 0.0, tree_z)
 		var lean := Vector3(_random.randf_range(-0.8, 0.8), 0.0, _random.randf_range(-0.55, 0.55))
 		var top := base + lean + Vector3(0.0, height, 0.0)
-		var trunk_direction := top - base
 		var trunk_radius := _random.randf_range(0.12, 0.22)
 		_tree_trunk_transforms.append(_rod_transform(base, top, trunk_radius))
 
-		var branch_count := _random.randi_range(6, 9)
+		var branch_count := _random.randi_range(7, 10)
+		var branch_phase := _random.randf_range(0.0, TAU)
 		for branch_index in range(branch_count):
-			var branch_height := height * _random.randf_range(0.35, 0.92)
+			var branch_angle := branch_phase + TAU * float(branch_index) / float(branch_count) + _random.randf_range(-0.20, 0.20)
+			var radial_direction := Vector3(cos(branch_angle), 0.0, sin(branch_angle))
+			var branch_height := height * _random.randf_range(0.34, 0.91)
 			var branch_origin := base + lean * (branch_height / height) + Vector3(0.0, branch_height, 0.0)
-			var branch_direction := Vector3(
-				_random.randf_range(-1.0, 1.0),
-				_random.randf_range(0.3, 1.15),
-				_random.randf_range(-1.0, 1.0)
-			).normalized() * _random.randf_range(1.4, 3.8)
-			_tree_branch_transforms.append(_rod_transform(branch_origin, branch_origin + branch_direction, _random.randf_range(0.06, 0.11)))
+			var branch_length := lerpf(4.1, 1.8, branch_height / height) * _random.randf_range(0.78, 1.18)
+			var branch_direction := (
+				radial_direction * _random.randf_range(0.82, 1.08)
+				+ Vector3.UP * _random.randf_range(0.28, 0.62)
+			).normalized() * branch_length
+			var branch_end := branch_origin + branch_direction
+			_tree_branch_transforms.append(_rod_transform(branch_origin, branch_end, trunk_radius * _random.randf_range(0.28, 0.40)))
+
+			var twig_origin := branch_origin + branch_direction * _random.randf_range(0.42, 0.76)
+			var tangent_direction := Vector3(-radial_direction.z, 0.0, radial_direction.x)
+			var twig_direction := (
+				radial_direction * _random.randf_range(0.26, 0.48)
+				+ tangent_direction * _random.randf_range(-0.62, 0.62)
+				+ Vector3.UP * _random.randf_range(0.38, 0.76)
+			).normalized() * _random.randf_range(1.1, 2.0)
+			_tree_branch_transforms.append(_rod_transform(twig_origin, twig_origin + twig_direction, trunk_radius * _random.randf_range(0.12, 0.21)))
 
 	var trunk_multi_mesh := MultiMesh.new()
 	trunk_multi_mesh.transform_format = MultiMesh.TRANSFORM_3D
-	trunk_multi_mesh.mesh = _create_cylinder_mesh(1.0, 1.0, 5)
+	trunk_multi_mesh.mesh = _create_tapered_cylinder_mesh(1.0, 0.42, 1.0, 7)
 	trunk_multi_mesh.instance_count = _tree_trunk_transforms.size()
 	for index in range(_tree_trunk_transforms.size()):
 		trunk_multi_mesh.set_instance_transform(index, _tree_trunk_transforms[index])
@@ -865,7 +959,7 @@ func _build_leafless_forest() -> void:
 
 	var branch_multi_mesh := MultiMesh.new()
 	branch_multi_mesh.transform_format = MultiMesh.TRANSFORM_3D
-	branch_multi_mesh.mesh = _create_cylinder_mesh(1.0, 1.0, 4)
+	branch_multi_mesh.mesh = _create_tapered_cylinder_mesh(1.0, 0.28, 1.0, 5)
 	branch_multi_mesh.instance_count = _tree_branch_transforms.size()
 	for index in range(_tree_branch_transforms.size()):
 		branch_multi_mesh.set_instance_transform(index, _tree_branch_transforms[index])
@@ -1113,8 +1207,9 @@ func _spawn_player() -> void:
 	player.name = "Player"
 	player.set_script(load("res://scripts/player_controller.gd"))
 	player.position = PLAYER_SPAWN_POSITION
-	player.set("_camera_pitch", deg_to_rad(2.0))
+	player.set("_camera_pitch", deg_to_rad(-10.0))
 	add_child(player)
+	player.call("configure_city_panorama_preview")
 
 
 ## Creates the scene-specific movement hint and the centered hip-fire reticle.
@@ -1159,6 +1254,49 @@ func _box_instance_transform(size: Vector3, position: Vector3, rotation_degrees:
 		deg_to_rad(rotation_degrees.z)
 	))
 	return Transform3D(rotation.scaled(size), position)
+
+
+## Aligns one imported 3-by-3-metre facade module to a building window cell.
+func _facade_panel_transform(cell_width: float, cell_height: float, center_x: float, center_y: float, facade_z: float) -> Transform3D:
+	var scale_x := cell_width / 3.0
+	var scale_y := cell_height / 3.0
+	var module_scale := Vector3(scale_x, scale_y, scale_x)
+	var module_origin := Vector3(
+		center_x + scale_x * 1.5,
+		center_y - scale_y * 1.5,
+		facade_z
+	)
+	return Transform3D(Basis().scaled(module_scale), module_origin)
+
+
+## Adds imported plaster or glazing mesh geometry as one material-preserving facade MultiMesh.
+func _add_facade_mesh_multimesh(
+	parent: Node3D,
+	node_name: String,
+	module_mesh: Mesh,
+	transforms: Array[Transform3D],
+	module_group: String
+) -> void:
+	if transforms.is_empty():
+		return
+	if module_mesh == null:
+		push_error("The facade module mesh is unavailable for: %s" % node_name)
+		return
+
+	var multimesh := MultiMesh.new()
+	multimesh.transform_format = MultiMesh.TRANSFORM_3D
+	multimesh.mesh = module_mesh
+	multimesh.instance_count = transforms.size()
+	for index in range(transforms.size()):
+		multimesh.set_instance_transform(index, transforms[index])
+
+	var instance := MultiMeshInstance3D.new()
+	instance.name = node_name
+	instance.multimesh = multimesh
+	instance.add_to_group("pripyat_facade_architecture")
+	instance.add_to_group(module_group)
+	parent.add_child(instance)
+	_facade_instance_count += multimesh.instance_count
 
 
 ## Adds a single material-batched facade mesh containing the supplied local box transforms.
@@ -1221,12 +1359,12 @@ func _add_box(parent: Node3D, size: Vector3, position: Vector3, material: Materi
 	return instance
 
 
-## Creates a cylinder mesh between two points with a supplied radius and material.
+## Creates a unit-cylinder rod between two endpoints with the supplied radius and material.
 func _add_rod(parent: Node3D, start: Vector3, finish: Vector3, radius: float, material: Material) -> MeshInstance3D:
 	var instance := MeshInstance3D.new()
-	instance.mesh = _create_cylinder_mesh(radius, start.distance_to(finish), 6)
+	instance.mesh = _create_cylinder_mesh(1.0, 1.0, 6)
 	instance.material_override = material
-	instance.transform = _rod_transform(start, finish, 1.0)
+	instance.transform = _rod_transform(start, finish, radius)
 	parent.add_child(instance)
 	return instance
 
@@ -1247,6 +1385,16 @@ func _create_cylinder_mesh(radius: float, height: float, radial_segments: int) -
 	var mesh := CylinderMesh.new()
 	mesh.top_radius = radius
 	mesh.bottom_radius = radius
+	mesh.height = height
+	mesh.radial_segments = radial_segments
+	return mesh
+
+
+## Creates a cylinder mesh with a tapered top for tree trunks and branch segments.
+func _create_tapered_cylinder_mesh(bottom_radius: float, top_radius: float, height: float, radial_segments: int) -> CylinderMesh:
+	var mesh := CylinderMesh.new()
+	mesh.top_radius = top_radius
+	mesh.bottom_radius = bottom_radius
 	mesh.height = height
 	mesh.radial_segments = radial_segments
 	return mesh

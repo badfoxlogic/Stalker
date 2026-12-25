@@ -7,4 +7,4 @@ if not exist "%GODOT%" (
     pause
     exit /b 1
 )
-"%GODOT%" --path "%~dp0."
+"%GODOT%" --rendering-method mobile --path "%~dp0."
