@@ -105,6 +105,7 @@ enum CharacterCondition {
 }
 
 var _camera: Camera3D
+var _head_camera_attachment: BoneAttachment3D
 var _city_panorama_preview := false
 var _weapon_attachment: Node3D
 var _ads_hands_mesh: MeshInstance3D
@@ -693,7 +694,7 @@ func _update_look_skeleton() -> void:
 
 ## Anchors the camera to the animated facial surface and blends the weapon between torso carry and camera-aligned ADS poses.
 func _update_first_person_camera_pose() -> void:
-	if _camera == null or _weapon_attachment == null or not _head_reference_ready:
+	if _camera == null or _head_camera_attachment == null or _weapon_attachment == null or not _head_reference_ready:
 		return
 
 	var player_basis := global_transform.basis.orthonormalized()
@@ -756,6 +757,11 @@ func configure_city_panorama_preview() -> void:
 
 ## Creates the face-anchored camera, the independently oriented weapon attachment, and the rifle view models.
 func _build_first_person_body() -> void:
+	_head_camera_attachment = BoneAttachment3D.new()
+	_head_camera_attachment.name = "FirstPersonHeadAttachment"
+	_head_camera_attachment.bone_name = "mixamorig_Head"
+	_body_skeleton.add_child(_head_camera_attachment)
+
 	_camera = Camera3D.new()
 	_camera.name = "FirstPersonCamera"
 	_camera.current = true
@@ -763,7 +769,7 @@ func _build_first_person_body() -> void:
 	_camera.near = 0.015
 	_camera.cull_mask = 3
 	_camera.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_ON
-	add_child(_camera)
+	_head_camera_attachment.add_child(_camera)
 
 	_weapon_attachment = Node3D.new()
 	_weapon_attachment.name = "WeaponPoseAttachment"
