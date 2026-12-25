@@ -588,7 +588,7 @@ func _build_player_shadow_proxy() -> void:
 	_body_skeleton.add_child(_player_shadow_proxy)
 
 
-## Creates a player-local animation library, removes idle root and head motion, and preserves the neutral weapon-hand pose across locomotion clips.
+## Creates a player-local animation library, removes idle root, lower-body, and head motion, and preserves the neutral weapon-hand pose across locomotion clips.
 func _prepare_player_animations() -> void:
 	var source_library := _body_animation_player.get_animation_library("")
 	if source_library == null:
@@ -619,7 +619,17 @@ func _prepare_player_animations() -> void:
 		_body_animation_player.get_animation(animation_name).loop_mode = Animation.LOOP_NONE
 
 	var idle_animation := _body_animation_player.get_animation("idle")
-	var idle_stabilized_bones: Array[String] = ["mixamorig_Hips"]
+	var idle_stabilized_bones: Array[String] = [
+		"mixamorig_Hips",
+		"mixamorig_LeftUpLeg",
+		"mixamorig_LeftLeg",
+		"mixamorig_LeftFoot",
+		"mixamorig_LeftToeBase",
+		"mixamorig_RightUpLeg",
+		"mixamorig_RightLeg",
+		"mixamorig_RightFoot",
+		"mixamorig_RightToeBase"
+	]
 	idle_stabilized_bones.append_array(HEAD_LOOK_BONE_NAMES)
 	for track_index in range(idle_animation.get_track_count()):
 		var track_type := idle_animation.track_get_type(track_index)
