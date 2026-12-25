@@ -1,11 +1,11 @@
 extends SceneTree
 
-## Instantiates the Pripyat city scene and validates its skyline, forest, Ferris wheel, and first-person player.
+## Instantiates the Pripyat city scene and validates its skyline, PBR materials, weather, and first-person player.
 func _initialize() -> void:
 	call_deferred("_verify")
 
 
-## Verifies the main city composition, batched forest geometry, player controller, and scene environment.
+## Verifies the city composition, imported PBR texture sets, puddles, weather particles, and player camera.
 func _verify() -> void:
 	var city_scene := load("res://scenes/pripyat_city.tscn") as PackedScene
 	if city_scene == null:
@@ -55,9 +55,99 @@ func _verify() -> void:
 		_fail("The first-person player camera was not initialized.")
 		return
 
-	if not environment.environment.fog_enabled:
-		_fail("The city atmosphere does not enable distance fog.")
+	var concrete_material := city.get("_concrete_material") as StandardMaterial3D
+	var plaster_material := city.get("_light_concrete_material") as StandardMaterial3D
+	var asphalt_material := city.get("_asphalt_material") as StandardMaterial3D
+	if concrete_material == null or plaster_material == null or asphalt_material == null:
+		_fail("One or more imported city PBR materials were not created.")
 		return
+
+	for material in [concrete_material, plaster_material, asphalt_material]:
+		if material.albedo_texture == null or material.normal_texture == null:
+			_fail("A city PBR material is missing its albedo or normal map.")
+			return
+		if material.roughness_texture == null or material.ao_texture == null:
+			_fail("A city PBR material is missing its roughness or ambient-occlusion map.")
+			return
+		if not material.uv1_triplanar:
+			_fail("A city PBR material does not use triplanar mapping for its concrete geometry.")
+			return
+
+	var puddles := city.get_tree().get_nodes_in_group("pripyat_puddles")
+	if puddles.size() < 12:
+		_fail("The damaged roadway does not contain its reflective puddle surfaces.")
+		return
+	var weather_effects := city.get_tree().get_nodes_in_group("pripyat_weather_effects")
+	if weather_effects.size() < 6:
+		_fail("The city is missing its local fog, smoke, or rain emitters.")
+		return
+
+	var rain := player.get_node_or_null("FirstPersonRain") as CPUParticles3D
+	var smoke_emitters: Array = city.get("_smoke_emitters")
+	var fog_panels: Array = city.get("_fog_panels")
+	if rain == null:
+		_fail("The first-person rain particle field is not active.")
+		return
+	if smoke_emitters.size() < 2 or fog_panels.size() != 3:
+		_fail("The distant smoke columns or animated atmospheric fog sheets are incomplete.")
+		return
+	var graphics_settings := root.get_node_or_null("GraphicsSettings")
+	if graphics_settings == null:
+		_fail("The graphics settings autoload is unavailable.")
+		return
+	var original_quality: String = graphics_settings.current_quality
+	graphics_settings.current_quality = "Очень низкий"
+	graphics_settings.apply_quality()
+	await process_frame
+	if environment.environment.glow_enabled or environment.environment.fog_enabled:
+		_fail("The Very Low graphics profile does not disable bloom and distance fog.")
+		return
+	if rain.emitting:
+		_fail("The Very Low graphics profile does not disable rain particles.")
+		return
+	for smoke_emitter in smoke_emitters:
+		if (smoke_emitter as CPUParticles3D).emitting:
+			_fail("The Very Low graphics profile does not disable smoke particles.")
+			return
+	for fog_panel in fog_panels:
+		if (fog_panel as VisualInstance3D).visible:
+			_fail("The Very Low graphics profile does not hide the atmospheric fog sheets.")
+			return
+
+	graphics_settings.current_quality = "Низкий"
+	graphics_settings.apply_quality()
+	await process_frame
+	if not environment.environment.fog_enabled or environment.environment.glow_enabled:
+		_fail("The Low graphics profile does not retain distance fog while disabling bloom.")
+		return
+	if rain.emitting:
+		_fail("The Low graphics profile does not disable the full rain particle field.")
+		return
+	for smoke_emitter in smoke_emitters:
+		if not (smoke_emitter as CPUParticles3D).emitting or (smoke_emitter as CPUParticles3D).amount != 16:
+			_fail("The Low graphics profile does not apply its reduced smoke particle budget.")
+			return
+
+	graphics_settings.current_quality = "Высокий"
+	graphics_settings.apply_quality()
+	await process_frame
+	if not environment.environment.fog_enabled or not environment.environment.glow_enabled:
+		_fail("The High graphics profile does not enable distance fog and subtle bloom.")
+		return
+	if not rain.emitting or rain.amount != 240:
+		_fail("The High graphics profile does not enable the full rain particle budget.")
+		return
+	for smoke_emitter in smoke_emitters:
+		if not (smoke_emitter as CPUParticles3D).emitting or (smoke_emitter as CPUParticles3D).amount != 68:
+			_fail("The High graphics profile does not enable the full smoke particle budget.")
+			return
+	for fog_panel in fog_panels:
+		if not (fog_panel as VisualInstance3D).visible:
+			_fail("The High graphics profile does not display the atmospheric fog sheets.")
+			return
+	graphics_settings.current_quality = original_quality
+	graphics_settings.apply_quality()
+	await process_frame
 
 	print("Pripyat city runtime verification passed.")
 	print("Architecture: %d civic, residential, and foreground building shells." % buildings.size())
@@ -65,9 +155,16 @@ func _verify() -> void:
 		trunks.multimesh.instance_count,
 		branches.multimesh.instance_count
 	])
+	print("PBR: three 2K CC0 texture sets with albedo, OpenGL normal, roughness, and AO maps.")
+	print("Road: %d irregular reflective puddle meshes." % puddles.size())
+	print("Weather: %d rain particles, %d fog sheets, and %d smoke emitters." % [
+		rain.amount,
+		fog_panels.size(),
+		smoke_emitters.size()
+	])
 	print("Landmark: Ferris wheel with %d frame and cabin components." % ferris_wheel.get_child_count())
+	print("Atmosphere: filmic tonemapping, glow, and distance fog enabled.")
 	print("Player: rooftop camera position %s, forward %s." % [camera.global_position, -camera.global_transform.basis.z.normalized()])
-	print("Atmosphere: overcast sky and distance fog enabled.")
 	quit()
 
 

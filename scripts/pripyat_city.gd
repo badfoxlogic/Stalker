@@ -14,6 +14,13 @@ var _broken_window_material: StandardMaterial3D
 var _roof_material: StandardMaterial3D
 var _rust_material: StandardMaterial3D
 var _metal_material: StandardMaterial3D
+var _asphalt_material: StandardMaterial3D
+var _puddle_material: StandardMaterial3D
+var _water_stain_material: StandardMaterial3D
+var _fog_noise_texture: NoiseTexture2D
+var _fog_panels: Array[MeshInstance3D] = []
+var _smoke_emitters: Array[CPUParticles3D] = []
+var _puddle_count := 0
 var _tree_trunk_transforms: Array[Transform3D] = []
 var _tree_branch_transforms: Array[Transform3D] = []
 
@@ -30,22 +37,38 @@ func _ready() -> void:
 	_build_ferris_wheel()
 	_build_leafless_forest()
 	_build_urban_debris()
+	_build_puddles()
+	_build_weather_effects()
 	_spawn_player()
+	_attach_rain_to_player()
 	_build_hud()
 	GraphicsSettings.apply_quality()
 
 
-## Creates the muted concrete, damaged glass, rooftop, and oxidized metal materials used throughout the city.
+## Loads the CC0 concrete and asphalt PBR maps and creates the glass, wet-surface, and oxidized-metal materials.
 func _create_materials() -> void:
-	_concrete_material = _make_concrete_material(Color(0.25, 0.26, 0.24), Color(0.43, 0.44, 0.41), 107)
-	_light_concrete_material = _make_concrete_material(Color(0.38, 0.39, 0.37), Color(0.58, 0.58, 0.54), 211)
-	_stained_concrete_material = _make_concrete_material(Color(0.16, 0.18, 0.17), Color(0.33, 0.34, 0.31), 313)
-	_dark_concrete_material = _make_material(Color(0.105, 0.12, 0.115), 0.98)
-	_window_material = _make_material(Color(0.045, 0.065, 0.072), 0.24)
-	_broken_window_material = _make_material(Color(0.012, 0.018, 0.018), 0.99)
-	_roof_material = _make_material(Color(0.075, 0.085, 0.078), 0.99)
+	_concrete_material = _load_pbr_material("concrete", Color(0.76, 0.78, 0.75), 0.72, 0.44)
+	_light_concrete_material = _load_pbr_material("concrete_wall_001", Color(0.91, 0.90, 0.85), 0.58, 0.38)
+	_stained_concrete_material = _load_pbr_material("concrete", Color(0.61, 0.64, 0.60), 0.88, 0.56)
+	_asphalt_material = _load_pbr_material("asphalt_floor", Color(0.63, 0.66, 0.63), 1.35, 0.62)
+	_dark_concrete_material = _concrete_material.duplicate() as StandardMaterial3D
+	_dark_concrete_material.albedo_color = Color(0.43, 0.46, 0.43)
+	_window_material = _make_material(Color(0.035, 0.052, 0.058), 0.18)
+	_window_material.metallic = 0.12
+
+	_broken_window_material = _make_material(Color(0.012, 0.016, 0.015), 0.98)
+	_roof_material = _asphalt_material.duplicate() as StandardMaterial3D
+	_roof_material.albedo_color = Color(0.34, 0.38, 0.36)
+	_roof_material.roughness = 0.92
 	_rust_material = _make_material(Color(0.19, 0.12, 0.075), 0.88)
 	_metal_material = _make_material(Color(0.105, 0.12, 0.115), 0.76)
+	_puddle_material = _make_material(Color(0.045, 0.060, 0.062), 0.11)
+	_puddle_material.metallic = 0.18
+
+	_puddle_material.clearcoat_enabled = true
+	_puddle_material.clearcoat = 0.72
+	_puddle_material.clearcoat_roughness = 0.08
+	_water_stain_material = _make_material(Color(0.11, 0.13, 0.12), 0.99)
 
 
 ## Establishes an overcast sky, low-contrast sunlight, ambient fill, and atmospheric distance fog.
@@ -53,13 +76,19 @@ func _build_environment() -> void:
 	var world_environment := WorldEnvironment.new()
 	world_environment.name = "PripyatEnvironment"
 	world_environment.add_to_group("quality_environment")
+	world_environment.add_to_group("quality_glow")
 
 	var environment := Environment.new()
 	environment.background_mode = Environment.BG_SKY
 	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	environment.ambient_light_color = Color(0.55, 0.57, 0.56)
-	environment.ambient_light_energy = 0.82
+	environment.ambient_light_energy = 0.74
 	environment.reflected_light_source = Environment.REFLECTION_SOURCE_BG
+	environment.glow_enabled = true
+	environment.glow_intensity = 0.18
+	environment.glow_strength = 0.35
+	environment.glow_bloom = 0.055
+	environment.glow_hdr_threshold = 1.35
 	environment.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	environment.tonemap_exposure = 0.92
 	environment.fog_enabled = true
@@ -89,15 +118,18 @@ func _build_environment() -> void:
 	sunlight.light_color = Color(0.88, 0.86, 0.81)
 	sunlight.light_energy = 0.72
 	sunlight.shadow_enabled = true
-	sunlight.directional_shadow_max_distance = 115.0
+	sunlight.directional_shadow_max_distance = 105.0
+	sunlight.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
+	sunlight.shadow_bias = 0.055
+	sunlight.shadow_normal_bias = 1.15
 	sunlight.add_to_group("quality_shadows")
 	add_child(sunlight)
 
 
 ## Creates the broad neglected ground plane, cracked access roads, and concrete viewing-block foundation.
 func _build_ground() -> void:
-	var ground_material := _make_material(Color(0.16, 0.17, 0.145), 1.0)
-	var road_material := _make_material(Color(0.095, 0.105, 0.10), 0.99)
+	var ground_material := _make_concrete_material(Color(0.10, 0.11, 0.095), Color(0.26, 0.27, 0.23), 819)
+	var road_material := _asphalt_material
 	var faded_marking_material := _make_material(Color(0.34, 0.34, 0.29), 0.98)
 
 	_add_static_box(self, CITY_GROUND_SIZE, Vector3(0.0, -0.55, -30.0), ground_material, "CityGround")
@@ -305,6 +337,23 @@ func _build_building_facade(building: Node3D, building_size: Vector3, floor_coun
 			_add_box(building, Vector3(pane_width + 0.13, 0.10, 0.13), Vector3(window_x, window_y - pane_height * 0.5 - 0.08, front_z + 0.025), _stained_concrete_material)
 			_add_box(building, Vector3(0.075, pane_height + 0.12, 0.12), Vector3(window_x - pane_width * 0.5 - 0.055, window_y, front_z + 0.015), _stained_concrete_material)
 			_add_box(building, Vector3(0.075, pane_height + 0.12, 0.12), Vector3(window_x + pane_width * 0.5 + 0.055, window_y, front_z + 0.015), _stained_concrete_material)
+
+			if _random.randf() < 0.28:
+				var streak_count := _random.randi_range(1, 3)
+				for streak_index in range(streak_count):
+					var streak_width := _random.randf_range(0.025, 0.075)
+					var streak_height := _random.randf_range(0.22, floor_step * 0.82)
+					var streak_offset := _random.randf_range(-pane_width * 0.5, pane_width * 0.5)
+					_add_box(
+						building,
+						Vector3(streak_width, streak_height, 0.028),
+						Vector3(
+							window_x + streak_offset,
+						window_y - pane_height * 0.5 - streak_height * 0.5 - 0.07,
+						front_z + 0.065
+						),
+						_water_stain_material
+					)
 
 			if floor_index < floor_count - 1:
 				_add_box(building, Vector3(0.06, 0.12, depth * 0.04), Vector3(window_x, window_y + floor_step * 0.49, front_z), _light_concrete_material)
@@ -556,6 +605,205 @@ func _build_urban_debris() -> void:
 		_add_rod(self, Vector3(pole_x, 0.15, 12.0), Vector3(pole_x + 1.8, 0.15, 15.0), 0.10, _rust_material)
 
 
+## Builds irregular reflective puddles over the damaged asphalt roadway.
+func _build_puddles() -> void:
+	for index in range(18):
+		var puddle_x := _random.randf_range(-7.2, 9.0)
+		var puddle_z := _random.randf_range(-83.0, 22.0)
+		var radius_x := _random.randf_range(0.45, 1.9)
+		var radius_z := _random.randf_range(0.28, 1.15)
+		var puddle := MeshInstance3D.new()
+		puddle.name = "RoadPuddle_%02d" % index
+		puddle.mesh = _create_puddle_mesh(radius_x, radius_z)
+		puddle.material_override = _puddle_material
+		puddle.position = Vector3(puddle_x, 0.018, puddle_z)
+		puddle.rotation.y = _random.randf_range(-PI, PI)
+		puddle.add_to_group("pripyat_puddles")
+		add_child(puddle)
+		_puddle_count += 1
+
+
+## Creates a triangulated irregular puddle surface with a continuous upward-facing normal.
+func _create_puddle_mesh(radius_x: float, radius_z: float) -> ArrayMesh:
+	const SEGMENT_COUNT := 20
+	var vertices := PackedVector3Array([Vector3.ZERO])
+	var normals := PackedVector3Array([Vector3.UP])
+	var uvs := PackedVector2Array([Vector2(0.5, 0.5)])
+	var indices := PackedInt32Array()
+
+	for index in range(SEGMENT_COUNT):
+		var angle := TAU * float(index) / float(SEGMENT_COUNT)
+		var edge_variation := _random.randf_range(0.76, 1.18)
+		var vertex := Vector3(
+			cos(angle) * radius_x * edge_variation,
+			0.0,
+			sin(angle) * radius_z * edge_variation
+		)
+		vertices.append(vertex)
+		normals.append(Vector3.UP)
+		uvs.append(Vector2(vertex.x / (radius_x * 2.5) + 0.5, vertex.z / (radius_z * 2.5) + 0.5))
+
+	for index in range(SEGMENT_COUNT):
+		var current_index := index + 1
+		var next_index := ((index + 1) % SEGMENT_COUNT) + 1
+		indices.append_array(PackedInt32Array([0, next_index, current_index]))
+
+	var arrays: Array = []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = vertices
+	arrays[Mesh.ARRAY_NORMAL] = normals
+	arrays[Mesh.ARRAY_TEX_UV] = uvs
+	arrays[Mesh.ARRAY_INDEX] = indices
+
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	return mesh
+
+
+## Creates animated low-lying fog sheets and distant smoke columns using compatibility-friendly transparent geometry.
+func _build_weather_effects() -> void:
+	var fog_noise := FastNoiseLite.new()
+	fog_noise.noise_type = FastNoiseLite.TYPE_SIMPLEX
+	fog_noise.frequency = 0.018
+	fog_noise.fractal_type = FastNoiseLite.FRACTAL_FBM
+	fog_noise.fractal_octaves = 4
+	fog_noise.fractal_gain = 0.55
+	fog_noise.seed = 203031
+
+	_fog_noise_texture = NoiseTexture2D.new()
+	_fog_noise_texture.width = 512
+	_fog_noise_texture.height = 256
+	_fog_noise_texture.seamless = true
+	_fog_noise_texture.noise = fog_noise
+
+	var fog_shader := Shader.new()
+	fog_shader.code = """
+shader_type spatial;
+render_mode unshaded, blend_mix, depth_draw_never, cull_disabled;
+
+uniform sampler2D fog_noise : repeat_enable, filter_linear_mipmap;
+uniform vec4 fog_tint : source_color = vec4(0.61, 0.65, 0.64, 0.19);
+uniform float drift_speed = 0.003;
+
+void fragment() {
+	vec2 drift_uv = UV + vec2(TIME * drift_speed, TIME * drift_speed * 0.17);
+	float noise_value = texture(fog_noise, drift_uv).r;
+	vec2 edge_distance = abs(UV * 2.0 - 1.0);
+	float horizontal_fade = 1.0 - smoothstep(0.78, 1.0, edge_distance.x);
+	float vertical_fade = 1.0 - smoothstep(0.54, 1.0, edge_distance.y);
+	float density = smoothstep(0.22, 0.76, noise_value);
+	ALBEDO = fog_tint.rgb;
+	ALPHA = density * horizontal_fade * vertical_fade * fog_tint.a;
+}
+"""
+	var fog_material := ShaderMaterial.new()
+	fog_material.shader = fog_shader
+	fog_material.set_shader_parameter("fog_noise", _fog_noise_texture)
+
+	for index in range(3):
+		var fog_panel := MeshInstance3D.new()
+		fog_panel.name = "GroundMist_%02d" % index
+		var fog_mesh := PlaneMesh.new()
+		fog_mesh.size = Vector2(92.0 - float(index) * 7.0, 16.0)
+		fog_panel.mesh = fog_mesh
+		fog_panel.material_override = fog_material
+		fog_panel.rotation_degrees.x = 90.0
+		fog_panel.position = Vector3(0.0, 5.0 + float(index) * 0.55, -27.0 - float(index) * 23.0)
+		fog_panel.add_to_group("pripyat_weather_effects")
+		fog_panel.add_to_group("quality_fog_panels")
+		_fog_panels.append(fog_panel)
+		add_child(fog_panel)
+
+	_create_smoke_emitter(Vector3(25.0, 12.0, -12.0), 68, 6.2)
+	_create_smoke_emitter(Vector3(-34.0, 2.8, -60.0), 48, 7.0)
+
+
+## Creates one slow rising smoke plume with soft grey particles and a fading size profile.
+func _create_smoke_emitter(origin: Vector3, particle_count: int, particle_lifetime: float) -> void:
+	var emitter := CPUParticles3D.new()
+	emitter.name = "AbandonedCitySmoke"
+	emitter.amount = particle_count
+	emitter.lifetime = particle_lifetime
+	emitter.preprocess = particle_lifetime * 0.8
+	emitter.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	emitter.emission_box_extents = Vector3(0.28, 0.10, 0.28)
+	emitter.direction = Vector3(0.0, 1.0, 0.0)
+	emitter.spread = 17.0
+	emitter.gravity = Vector3(0.0, 0.10, 0.0)
+	emitter.initial_velocity_min = 0.28
+	emitter.initial_velocity_max = 0.82
+	emitter.linear_accel_min = 0.015
+	emitter.linear_accel_max = 0.10
+	emitter.scale_amount_min = 0.30
+	emitter.scale_amount_max = 1.75
+	emitter.randomness = 0.72
+	emitter.local_coords = false
+	emitter.visibility_aabb = AABB(Vector3(-9.0, -1.0, -9.0), Vector3(18.0, 18.0, 18.0))
+	emitter.position = origin
+	emitter.add_to_group("pripyat_weather_effects")
+	emitter.add_to_group("quality_smoke_particles")
+
+	var smoke_mesh := SphereMesh.new()
+	smoke_mesh.radius = 0.44
+	smoke_mesh.height = 0.88
+	smoke_mesh.radial_segments = 8
+	smoke_mesh.rings = 4
+	emitter.mesh = smoke_mesh
+
+	var smoke_material := StandardMaterial3D.new()
+	smoke_material.albedo_color = Color(0.38, 0.41, 0.40, 0.17)
+	smoke_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	smoke_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	smoke_material.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	smoke_material.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+	emitter.material_override = smoke_material
+	emitter.emitting = true
+	_smoke_emitters.append(emitter)
+	add_child(emitter)
+
+
+## Attaches a low-count rain particle field to the first-person player so the weather stays centered on the camera.
+func _attach_rain_to_player() -> void:
+	var player := get_node_or_null("Player") as CharacterBody3D
+	if player == null:
+		push_error("The Pripyat rain field requires the first-person player.")
+		return
+
+	var rain := CPUParticles3D.new()
+	rain.name = "FirstPersonRain"
+	rain.amount = 240
+	rain.lifetime = 0.78
+	rain.preprocess = 0.55
+	rain.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	rain.emission_box_extents = Vector3(13.0, 7.0, 13.0)
+	rain.direction = Vector3(0.025, -1.0, 0.018)
+	rain.spread = 2.5
+	rain.gravity = Vector3(0.0, -0.9, 0.0)
+	rain.initial_velocity_min = 15.0
+	rain.initial_velocity_max = 19.0
+	rain.scale_amount_min = 0.82
+	rain.scale_amount_max = 1.25
+	rain.randomness = 0.75
+	rain.local_coords = true
+	rain.visibility_aabb = AABB(Vector3(-15.0, -9.0, -15.0), Vector3(30.0, 18.0, 30.0))
+	rain.position = Vector3(0.0, 5.5, 0.0)
+	rain.add_to_group("pripyat_weather_effects")
+	rain.add_to_group("quality_rain_particles")
+
+	var rain_mesh := BoxMesh.new()
+	rain_mesh.size = Vector3(0.012, 0.16, 0.012)
+	rain.mesh = rain_mesh
+
+	var rain_material := StandardMaterial3D.new()
+	rain_material.albedo_color = Color(0.72, 0.81, 0.84, 0.46)
+	rain_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	rain_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	rain_material.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+	rain.material_override = rain_material
+	rain.emitting = true
+	player.add_child(rain)
+
+
 ## Creates the first-person player on the foreground roof and attaches the existing survival and weapon systems.
 func _spawn_player() -> void:
 	var player := CharacterBody3D.new()
@@ -674,6 +922,35 @@ func _rod_transform(start: Vector3, finish: Vector3, radius: float) -> Transform
 	var orientation := Quaternion(Vector3.UP, direction.normalized())
 	var basis := Basis(orientation).scaled(Vector3(radius, length, radius))
 	return Transform3D(basis, (start + finish) * 0.5)
+
+
+## Loads albedo, OpenGL normal, roughness, and ambient-occlusion maps for a seamless triplanar concrete or asphalt material.
+func _load_pbr_material(asset_name: String, tint: Color, uv_scale: float, normal_scale: float) -> StandardMaterial3D:
+	var texture_root := "res://assets/environment/pripyat/%s_" % asset_name
+	var albedo_texture := load(texture_root + "albedo.jpg") as Texture2D
+	var normal_texture := load(texture_root + "normal.jpg") as Texture2D
+	var roughness_texture := load(texture_root + "roughness.jpg") as Texture2D
+	var ao_texture := load(texture_root + "ao.jpg") as Texture2D
+	if albedo_texture == null or normal_texture == null or roughness_texture == null or ao_texture == null:
+		push_error("The PBR texture set is incomplete for asset: %s" % asset_name)
+		return _make_material(tint, 0.96)
+
+	var material := StandardMaterial3D.new()
+	material.albedo_color = tint
+	material.albedo_texture = albedo_texture
+	material.uv1_triplanar = true
+	material.uv1_triplanar_sharpness = 4.0
+	material.uv1_scale = Vector3.ONE * uv_scale
+	material.normal_enabled = true
+	material.normal_texture = normal_texture
+	material.normal_scale = normal_scale
+	material.roughness = 0.96
+	material.roughness_texture = roughness_texture
+	material.ao_enabled = true
+	material.ao_texture = ao_texture
+	material.ao_light_affect = 0.64
+	material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	return material
 
 
 ## Creates a weathered concrete PBR material with seamless generated albedo and surface normal textures.

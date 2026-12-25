@@ -98,3 +98,37 @@ Generic AK от loafbrr_1 с OpenGameArt использовался как пе�
 - Автор: loafbrr_1.
 - Лицензия: CC0.
 - Архив-источник: `files/ak_godotfiles.zip`.
+
+
+## Материалы города Припять — Poly Haven
+
+Все три набора текстур выпущены под лицензией **CC0 1.0 Universal**. В проект загружены карты 2K JPG: albedo/diffuse, OpenGL normal, roughness и ambient occlusion.
+
+### Concrete
+
+- Название: **Concrete**.
+- Автор: Rob Tuytel.
+- Источник: https://polyhaven.com/a/concrete
+- Лицензия: CC0.
+- Runtime-карты: `assets/environment/pripyat/concrete_albedo.jpg`, `concrete_normal.jpg`, `concrete_roughness.jpg`, `concrete_ao.jpg`.
+- Использование: панели фасадов, тёмные бетонные поверхности и архитектурные детали.
+
+### Concrete Wall 001
+
+- Название: **Concrete Wall 001**.
+- Авторы: Dimitrios Savva (Photography), Rico Cilliers (Processing).
+- Источник: https://polyhaven.com/a/concrete_wall_001
+- Лицензия: CC0.
+- Runtime-карты: `assets/environment/pripyat/concrete_wall_001_albedo.jpg`, `concrete_wall_001_normal.jpg`, `concrete_wall_001_roughness.jpg`, `concrete_wall_001_ao.jpg`.
+- Использование: светлая окрашенная штукатурка и повреждённые бетонные фасады.
+
+### Asphalt Floor
+
+- Название: **Asphalt Floor**.
+- Автор: eye-candy.xyz.
+- Источник: https://polyhaven.com/a/asphalt_floor
+- Лицензия: CC0.
+- Runtime-карты: `assets/environment/pripyat/asphalt_floor_albedo.jpg`, `asphalt_floor_normal.jpg`, `asphalt_floor_roughness.jpg`, `asphalt_floor_ao.jpg`.
+- Использование: дорожное покрытие и битумные поверхности.
+
+PBR-карты подключаются через `StandardMaterial3D` с triplanar-проекцией. Карта нормалей использует OpenGL-ориентацию.

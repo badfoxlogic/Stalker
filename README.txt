@@ -68,10 +68,11 @@ Default graphics:
 - The selected profile is saved in the Godot user settings.
 
 Graphics profiles:
-- Очень низкий: 60%, no MSAA, no shadows, no fog.
-- Низкий: 75%, no MSAA, no shadows, fog enabled.
-- Средний: 85%, 2x MSAA, shadows and fog enabled.
-- Высокий: 100%, 4x MSAA, shadows and fog enabled.
+- Очень низкий: 60%, no MSAA, no dynamic shadows, no distance fog, glow, rain, or smoke.
+- Низкий: 75%, no MSAA or dynamic shadows; distance fog and ground mist, 16 smoke particles per emitter, no rain.
+- Средний: 85%, 2x MSAA, shadows, fog, glow, 120 rain particles, and 36 smoke particles per emitter.
+- Высокий: 100%, 4x MSAA, shadows, fog, glow, 240 rain particles, and 68 smoke particles per emitter.
+- The selected profile also controls the Pripyat scene's atmospheric planes, bloom, and CPU particle budgets.
 
 Battlefield controls:
 W A S D — movement
@@ -124,7 +125,8 @@ Project structure:
 - scripts/player_controller.gd — smoothed movement aligned with the soldier's anatomical front, relaxed crouch and sprint locomotion, face-anchored camera, same-direction camera and spine/neck/head pitch, torso-anchored two-handed rifle IK with outward elbow poles and bounded torso pitch, camera-aligned ADS, survival status HUD, single-player pause, and multiplayer return-to-menu confirmation.
 - scripts/status_emblem.gd — isolated stationary side-view 3D player pose preview with live skeletal IK synchronization, matching AK-74M/AK-12 weapon transforms and active-slot visibility, condition ring, and localized radial damage flash.
 - scripts/battlefield.gd — battlefield geometry, generated PBR environment textures, soldier actors whose facing direction follows their patrol path, and localized gameplay hints.
-- scripts/pripyat_city.gd — procedural Pripyat city composition, weathered concrete materials, damaged windows, fire escapes, rooftop observation point, Ferris wheel, batched leafless forest, debris, and first-person player setup.
+- scripts/pripyat_city.gd — Pripyat city composition, CC0 triplanar PBR materials, concrete water streaks, wet roadway puddles, animated ground mist, rising smoke, camera-centered rain, filmic tonemapping, and first-person player setup.
+- assets/environment/pripyat/ — 2K Poly Haven CC0 concrete, painted-plaster, and asphalt PBR texture sets with albedo, OpenGL normal, roughness, and AO maps.
 - assets/fonts/RobotoCondensed.ttf — bundled Latin and Cyrillic interface font (SIL Open Font License 1.1).
 - assets/ui/flag_ru.svg and assets/ui/flag_en.svg — language selection flags.
 - tools/verify_audio_output_warning.gd — headless verification of the missing-audio warning, both splash screens, and the one-time startup flow across menu reloads.
@@ -138,7 +140,7 @@ Project structure:
 - tools/verify_ak74m_runtime.gd — headless validation of both first-person weapons, materials, geometry, orientation, and switching.
 - tools/verify_weapon_runtime.gd — headless validation of ADS shadow configuration, weapon reticles, movement scaling, fire modes, burst length, and ballistic spread.
 - tools/verify_combat_runtime.gd — headless validation of hitscan damage, soldier hit zones, magazine consumption, reload timing, and reserve ammunition.
-- tools/verify_pripyat_city_runtime.gd — headless validation of the city buildings, batched forest, Ferris wheel, overcast environment, and rooftop player spawn.
+- tools/verify_pripyat_city_runtime.gd — headless validation of the city architecture, batched forest, PBR texture maps, triplanar materials, puddles, rain, fog sheets, smoke emitters, and rooftop player spawn.
 - tools/verify_player_body_runtime.gd — headless validation of relaxed player and NPC stances, isolated side-view HUD preview, camera motion, ADS, weapon grip alignment, movement, and jumping.
 
 Current first-person weapons:
@@ -206,4 +208,4 @@ The story outline is intentionally not referenced by gameplay scripts or scenes.
 The trench terrain, earth walls, timber, and sandbags use seamless generated albedo and normal textures.
 The 24 trench floor boards share the floor surface height so the soldier boots stand on the walkable ground.
 The battlefield, tank, and UAV silhouettes remain prototype geometry.
-The Pripyat city panorama uses procedural geometry and generated concrete textures; its architecture, Ferris wheel, and leafless forest are scene-local resources with no external model dependencies.
+The Pripyat city panorama uses procedural architecture, Ferris wheel, and leafless forest geometry. Its concrete, painted-plaster, and asphalt materials use 2K CC0 PBR maps from Poly Haven; local puddles, rain, smoke, and animated fog use lightweight scene effects.
