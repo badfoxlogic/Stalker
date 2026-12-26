@@ -5,7 +5,7 @@ func _initialize() -> void:
 	call_deferred("_verify")
 
 
-## Exercises F5 cycling and wheel zoom while validating camera parenting and saved distance.
+## Exercises camera-mode cycling, mouse orbit ownership, spherical zoom, and first-person player look.
 func _verify() -> void:
 	var battlefield_scene := load("res://scenes/battlefield.tscn") as PackedScene
 	if battlefield_scene == null:
@@ -31,7 +31,8 @@ func _verify() -> void:
 	var weapon_attachment := player.get("_weapon_attachment") as Node3D
 	var shadow_proxy := player.get("_player_shadow_proxy") as MeshInstance3D
 	var crosshair := player.get("_weapon_crosshair") as Control
-	if camera == null or body == null or skeleton == null or head_attachment == null or spring_arm == null or weapon_attachment == null or shadow_proxy == null or crosshair == null:
+	var compass := player.get("_status_emblem") as Control
+	if camera == null or body == null or skeleton == null or head_attachment == null or spring_arm == null or weapon_attachment == null or shadow_proxy == null or crosshair == null or compass == null:
 		_fail("The player camera rig is incomplete.")
 		return
 	if int(player.get("_camera_mode")) != 0 or camera.get_parent() != head_attachment:
@@ -72,8 +73,8 @@ func _verify() -> void:
 	if camera.cull_mask != 3:
 		_fail("Rear third person does not render the complete player body.")
 		return
-	if (player.get("_ads_hands_mesh") as MeshInstance3D).visible or shadow_proxy.visible or weapon_attachment.visible or crosshair.visible:
-		_fail("First-person arms, weapon, ADS shadow, or crosshair are visible in rear third person.")
+	if (player.get("_ads_hands_mesh") as MeshInstance3D).visible or shadow_proxy.visible or not weapon_attachment.visible or crosshair.visible:
+		_fail("Rear third person must show the rifle while hiding first-person arms, ADS shadow, and crosshair.")
 		return
 	if _camera_offset_dot(player, camera, spring_arm) >= 0.0:
 		_fail("Rear third-person camera is not behind the player.")
@@ -88,6 +89,33 @@ func _verify() -> void:
 		_fail("Rear third-person camera is not at the configured orbit distance.")
 		return
 
+	var player_yaw_before_orbit := player.rotation.y
+	var player_position_before_orbit := player.global_position
+	var camera_position_before_orbit := camera.global_position
+	var orbit_yaw_before := float(player.get("_third_person_orbit_yaw"))
+	var orbit_pitch_before := float(player.get("_third_person_orbit_pitch"))
+	player.call("_apply_mouse_look", Vector2(140.0, -70.0))
+	await process_frame
+	await physics_frame
+	if absf(wrapf(player.rotation.y - player_yaw_before_orbit, -PI, PI)) > 0.0001:
+		_fail("Third-person mouse movement changed the player yaw instead of the camera orbit.")
+		return
+	if player.global_position.distance_to(player_position_before_orbit) > 0.0001:
+		_fail("Third-person mouse movement changed the player position.")
+		return
+	if not is_equal_approx(float(player.get("_third_person_orbit_yaw")), orbit_yaw_before + 0.28):
+		_fail("Third-person horizontal mouse movement did not rotate the orbit yaw.")
+		return
+	if not is_equal_approx(float(player.get("_third_person_orbit_pitch")), orbit_pitch_before - 0.14):
+		_fail("Third-person vertical mouse movement did not rotate the orbit pitch.")
+		return
+	if camera.global_position.distance_to(camera_position_before_orbit) <= 0.1:
+		_fail("Third-person mouse movement did not move the camera around the player.")
+		return
+	if not is_equal_approx(spring_arm.rotation.y, float(player.get("_third_person_orbit_yaw"))) or not is_equal_approx(spring_arm.rotation.x, float(player.get("_third_person_orbit_pitch"))):
+		_fail("The spring arm transform does not match the saved spherical orbit angles.")
+		return
+
 	var wheel_up := InputEventMouseButton.new()
 	wheel_up.button_index = MOUSE_BUTTON_WHEEL_UP
 	wheel_up.pressed = true
@@ -96,7 +124,7 @@ func _verify() -> void:
 	await physics_frame
 
 	var zoomed_distance: float = player.get("_third_person_camera_distance")
-	if not is_equal_approx(zoomed_distance, initial_distance - 0.5):
+	if not is_equal_approx(zoomed_distance, initial_distance - 0.25):
 		_fail("The mouse wheel did not move the third-person camera closer by one zoom step.")
 		return
 	if not is_equal_approx(spring_arm.spring_length, zoomed_distance):
@@ -133,6 +161,12 @@ func _verify() -> void:
 		_fail("The third-person zoom distance was not preserved when changing orbit direction.")
 		return
 
+	player.call("_adjust_third_person_camera_distance", -8.0)
+	if not is_equal_approx(float(player.get("_third_person_camera_distance")), 0.65) or not is_equal_approx(spring_arm.spring_length, 0.65):
+		_fail("The third-person camera cannot zoom to the configured 0.65-metre inspection distance.")
+		return
+	player.call("_adjust_third_person_camera_distance", zoomed_distance - 0.65)
+
 	var wheel_down := InputEventMouseButton.new()
 	wheel_down.button_index = MOUSE_BUTTON_WHEEL_DOWN
 	wheel_down.pressed = true
@@ -159,6 +193,28 @@ func _verify() -> void:
 		_fail("The first-person weapon attachment is still hidden after returning to first person.")
 		return
 
+	var player_yaw_before_first_person_look := player.rotation.y
+	var orbit_yaw_before_first_person_look := float(player.get("_third_person_orbit_yaw"))
+	player.call("_apply_mouse_look", Vector2(100.0, -50.0))
+	if absf(wrapf(player.rotation.y - player_yaw_before_first_person_look, -PI, PI)) < 0.19:
+		_fail("First-person horizontal mouse movement did not rotate the player.")
+		return
+	if not is_equal_approx(float(player.get("_third_person_orbit_yaw")), orbit_yaw_before_first_person_look):
+		_fail("First-person mouse movement changed the saved third-person orbit yaw.")
+		return
+
+	await process_frame
+	await process_frame
+	if absf(float(compass.call("get_heading_degrees")) - rad_to_deg(fposmod(-player.rotation.y, TAU))) > 0.001:
+		_fail("The compass heading does not follow the player yaw during the game process.")
+		return
+	player.rotation.y = 0.0
+	await process_frame
+	await process_frame
+	if not is_zero_approx(float(compass.call("get_heading_degrees"))):
+		_fail("The compass north heading does not map to zero degrees during the game process.")
+		return
+
 	Input.parse_input_event(wheel_up)
 	await process_frame
 	await physics_frame
@@ -178,9 +234,10 @@ func _verify() -> void:
 		_fail("Returning to third person did not restore the previously saved camera distance.")
 		return
 
-	print("Player camera mode runtime verification passed.")
-	print("F5 sequence: first person -> rear third person -> front third person -> first person.")
-	print("Third-person zoom: %.2f m -> %.2f m -> %.2f m; first-person wheel input ignored." % [initial_distance, zoomed_distance, restored_distance])
+	print("Player camera mode and spherical orbit runtime verification passed.")
+	print("Third-person mouse: camera yaw and pitch orbit the stationary player; first-person mouse rotates the player.")
+	print("Third-person zoom: %.2f m -> %.2f m -> 0.65 m inspection distance -> %.2f m." % [initial_distance, zoomed_distance, restored_distance])
+	print("Compass heading follows the player's world yaw.")
 	quit(0)
 
 

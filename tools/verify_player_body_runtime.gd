@@ -47,9 +47,74 @@ func _verify() -> void:
 	if body_mesh.mesh.get_surface_count() != 2 or body_mesh.layers != 2:
 		_fail("The complete STALKER body mesh must expose two surfaces on layer 2.")
 		return
+	var face_surface_index := -1
+	for surface_index in range(body_mesh.mesh.get_surface_count()):
+		if body_mesh.mesh.surface_get_name(surface_index) == "act\\dar_new_models_soc\\face\\act_face_8":
+			face_surface_index = surface_index
+			break
+	if face_surface_index < 0:
+		_fail("The STALKER body mesh is missing the act_face_8 surface.")
+		return
+	var face_material := body_mesh.get_active_material(face_surface_index) as BaseMaterial3D
+	if face_material == null or face_material.cull_mode != BaseMaterial3D.CULL_BACK:
+		_fail("The live player act_face_8 surface does not use back-face culling.")
+		return
+	for surface_index in range(body_mesh.mesh.get_surface_count()):
+		var surface_material := body_mesh.get_active_material(surface_index) as BaseMaterial3D
+		if surface_material == null or surface_material.cull_mode != BaseMaterial3D.CULL_BACK:
+			_fail("The live player surface %d does not use back-face culling." % surface_index)
+			return
+	var shadow_proxy := player.get("_player_shadow_proxy") as MeshInstance3D
+	if shadow_proxy == null:
+		_fail("The first-person shadow proxy is unavailable.")
+		return
+	var shadow_face_material := shadow_proxy.get_active_material(face_surface_index) as BaseMaterial3D
+	if shadow_face_material == null or shadow_face_material.cull_mode != BaseMaterial3D.CULL_BACK:
+		_fail("The player shadow proxy act_face_8 surface does not use back-face culling.")
+		return
+	for surface_index in range(shadow_proxy.mesh.get_surface_count()):
+		var shadow_material := shadow_proxy.get_active_material(surface_index) as BaseMaterial3D
+		if shadow_material == null or shadow_material.cull_mode != BaseMaterial3D.CULL_BACK:
+			_fail("The player shadow proxy surface %d does not use back-face culling." % surface_index)
+			return
+	var status_emblem := player.get("_status_emblem") as Control
+	if status_emblem == null or not status_emblem.has_method("set_heading") or not status_emblem.has_method("get_heading_degrees"):
+		_fail("The player compass does not expose its heading interface.")
+		return
+	var preview_container := status_emblem.get_node_or_null("PlayerPreviewContainer") as SubViewportContainer
+	var preview_viewport := status_emblem.get_node_or_null("PlayerPreviewContainer/PlayerPreviewViewport") as SubViewport
+	var preview_body := status_emblem.get("_preview_body") as Node3D
+	var preview_mesh := preview_body.get_node_or_null("StalkerArmature/Skeleton3D/StalkerBodyMesh") as MeshInstance3D if preview_body != null else null
+	if preview_container == null or preview_viewport == null or preview_body == null or preview_mesh == null:
+		_fail("The compass does not render the live player pose in its transparent centre.")
+		return
+	if not preview_viewport.transparent_bg or not preview_container.show_behind_parent:
+		_fail("The player preview must use a transparent viewport below the outer compass ring.")
+		return
+	for surface_index in range(preview_mesh.mesh.get_surface_count()):
+		var preview_material := preview_mesh.get_active_material(surface_index) as BaseMaterial3D
+		if preview_material == null or preview_material.cull_mode != BaseMaterial3D.CULL_BACK:
+			_fail("The compass player preview surface %d does not use back-face culling." % surface_index)
+			return
+	if status_emblem.get_node_or_null("DamageFlashOverlay") == null:
+		_fail("The player compass does not contain its damage feedback overlay.")
+		return
+	status_emblem.call("set_heading", PI * 0.5)
+	if not is_equal_approx(float(status_emblem.call("get_heading_degrees")), 90.0):
+		_fail("The player compass does not map a 90-degree clockwise heading to east.")
+		return
+	status_emblem.call("set_heading", 0.0)
+	if not is_zero_approx(float(status_emblem.call("get_heading_degrees"))):
+		_fail("The player compass does not map north to zero degrees.")
+		return
 	if hands_mesh.mesh.get_surface_count() != 1 or hands_mesh.layers != 1 or hands_mesh.visible:
 		_fail("The first-person arms mesh must expose its own surface on hidden layer 1.")
 		return
+	for surface_index in range(hands_mesh.mesh.get_surface_count()):
+		var hands_material := hands_mesh.get_active_material(surface_index) as BaseMaterial3D
+		if hands_material == null or hands_material.cull_mode != BaseMaterial3D.CULL_BACK:
+			_fail("The first-person hands surface %d does not use back-face culling." % surface_index)
+			return
 	if body_mesh.skin != hands_mesh.skin or body_mesh.skeleton != hands_mesh.skeleton:
 		_fail("The first-person arms must use the body Skin and Skeleton3D bindings.")
 		return
@@ -139,6 +204,7 @@ func _verify() -> void:
 	print("Track partition counts: legs 23, torso 38, head 6.")
 	print("Body surfaces: 2; first-person arms faces: 1138; weapon fingertip contacts: 6 per rifle.")
 	print("Camera anchor: BIP01 head; locomotion, crouch, and reload layers: synchronized.")
+	print("Compass: player-centred cardinal dial, heading, condition ring, and damage flash verified.")
 	quit(0)
 
 

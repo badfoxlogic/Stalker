@@ -2,6 +2,7 @@
 
 const MAX_PALM_DISTANCE := 0.035
 const MAX_FINGERTIP_DISTANCE := 0.035
+const MINIMUM_ELBOW_OUTWARD_DISTANCE := 0.01
 const WEAPON_NAMES := ["AK74M", "AK12"]
 const ARM_SIDES := ["Right", "Left"]
 
@@ -11,7 +12,7 @@ func _initialize() -> void:
 	call_deferred("_verify")
 
 
-## Measures palm and fingertip IK errors for both rifles in hip-fire and fully engaged ADS poses.
+## Measures palm, fingertip, and outward elbow-pole alignment for both rifles in hip-fire and ADS poses.
 func _verify() -> void:
 	var battlefield_scene := load("res://scenes/battlefield.tscn") as PackedScene
 	if battlefield_scene == null:
@@ -34,6 +35,7 @@ func _verify() -> void:
 
 	var max_palm_error := 0.0
 	var max_fingertip_error := 0.0
+	var min_elbow_outward_distance := INF
 	for weapon_index in range(weapons.size()):
 		var weapon := weapons[weapon_index] as Node3D
 		if weapon.name != WEAPON_NAMES[weapon_index]:
@@ -66,6 +68,35 @@ func _verify() -> void:
 					_fail("The %s %s palm misses its grip by %.6f m." % [weapon.name, side, palm_error])
 					return
 
+			for side in ARM_SIDES:
+				var side_prefix := "r" if side == "Right" else "l"
+				var shoulder_index := skeleton.find_bone("bip01_%s_upperarm" % side_prefix)
+				var elbow_index := skeleton.find_bone("bip01_%s_forearm" % side_prefix)
+				var hand_index := skeleton.find_bone("bip01_%s_hand" % side_prefix)
+				if shoulder_index < 0 or elbow_index < 0 or hand_index < 0:
+					_fail("The %s arm is missing a bone required for elbow-pole verification." % side)
+					return
+
+				var skeleton_to_world := skeleton.global_transform
+				var shoulder_position: Vector3 = skeleton_to_world * skeleton.get_bone_global_pose(shoulder_index).origin
+				var elbow_position: Vector3 = skeleton_to_world * skeleton.get_bone_global_pose(elbow_index).origin
+				var hand_position: Vector3 = skeleton_to_world * skeleton.get_bone_global_pose(hand_index).origin
+				var arm_axis := (hand_position - shoulder_position).normalized()
+				if arm_axis.length_squared() <= 0.000001:
+					_fail("The %s arm has a zero-length shoulder-to-hand axis." % side)
+					return
+
+				var elbow_offset := elbow_position - shoulder_position
+				var elbow_perpendicular := elbow_offset - arm_axis * elbow_offset.dot(arm_axis)
+				var player_local_elbow := player.global_transform.basis.orthonormalized().inverse() * elbow_perpendicular
+				var side_sign := 1.0 if side == "Right" else -1.0
+				var outward_distance := side_sign * player_local_elbow.x
+				min_elbow_outward_distance = minf(min_elbow_outward_distance, outward_distance)
+				print("ELBOW_POLE weapon=", weapon.name, " ADS=", aim_requested, " side=", side, " outward=", outward_distance)
+				if not is_finite(outward_distance) or outward_distance < MINIMUM_ELBOW_OUTWARD_DISTANCE:
+					_fail("The %s %s elbow folds inward by %.6f m." % [weapon.name, side, outward_distance])
+					return
+
 			for finger_chain in player.get_script().get_script_constant_map()["RIGHT_FINGER_CHAINS"] + player.get_script().get_script_constant_map()["LEFT_FINGER_CHAINS"]:
 				var tip_name: String = finger_chain[-1]
 				if not expected_fingers.has(tip_name):
@@ -91,6 +122,7 @@ func _verify() -> void:
 	print("Weapons: AK-74M and AK-12; poses: hip-fire and ADS.")
 	print("Maximum palm error: %.6f m" % max_palm_error)
 	print("Maximum fingertip error: %.6f m" % max_fingertip_error)
+	print("Minimum outward elbow-pole distance: %.6f m" % min_elbow_outward_distance)
 	quit(0)
 
 

@@ -17,8 +17,10 @@ const EMBLEM_COLOR_FEVER := Color(1.0, 0.12, 0.08, 1.0)
 const EMBLEM_COLOR_HYPOTHERMIA := Color(0.18, 0.54, 1.0, 1.0)
 const EMBLEM_COLOR_POISONED := Color(0.34, 1.0, 0.12, 1.0)
 const EMBLEM_COLOR_DEAD := Color(0.30, 0.32, 0.32, 1.0)
+const COMPASS_DIRECTIONS := ["N", "NE", "E", "SE", "S", "SW", "W", "NW"]
 
 var _condition := Condition.NORMAL
+var _heading_radians := 0.0
 var _hit_flash_strength := 0.0
 var _hit_flash_origin := Vector2(0.5, 0.5)
 var _hit_flash_texture: GradientTexture2D
@@ -48,11 +50,12 @@ func _create_preview_viewport() -> void:
 	var viewport_container := SubViewportContainer.new()
 	viewport_container.name = "PlayerPreviewContainer"
 	viewport_container.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	viewport_container.offset_left = 12.0
-	viewport_container.offset_top = 12.0
-	viewport_container.offset_right = -12.0
-	viewport_container.offset_bottom = -12.0
+	viewport_container.offset_left = 21.0
+	viewport_container.offset_top = 21.0
+	viewport_container.offset_right = -21.0
+	viewport_container.offset_bottom = -21.0
 	viewport_container.stretch = true
+	viewport_container.show_behind_parent = true
 	viewport_container.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(viewport_container)
 
@@ -71,7 +74,7 @@ func _create_preview_viewport() -> void:
 	_preview_camera = Camera3D.new()
 	_preview_camera.name = "PreviewCamera"
 	_preview_camera.projection = Camera3D.PROJECTION_ORTHOGONAL
-	_preview_camera.size = 2.5
+	_preview_camera.size = 2.8
 	_preview_camera.near = 0.01
 	_preview_camera.far = 12.0
 	_preview_camera.position = Vector3(3.1, 1.0, 0.0)
@@ -144,7 +147,32 @@ func set_source_skeleton(source_skeleton: Skeleton3D) -> void:
 			push_error("The STALKER hero preview bone %d is %s instead of %s." % [bone_index, preview_bone_name, source_bone_name])
 			return
 
+	var preview_mesh := _preview_body.get_node_or_null("StalkerArmature/Skeleton3D/StalkerBodyMesh") as MeshInstance3D
+	if preview_mesh == null:
+		push_error("The STALKER hero preview does not contain its skinned body mesh.")
+		return
+	_apply_character_surface_culling(preview_mesh)
 	sync_pose()
+
+
+## Applies back-face culling to every imported player surface in the compass preview.
+func _apply_character_surface_culling(mesh_instance: MeshInstance3D) -> void:
+	if mesh_instance == null or mesh_instance.mesh == null:
+		push_error("The STALKER hero preview requires a valid mesh for surface culling.")
+		return
+
+	for surface_index in range(mesh_instance.mesh.get_surface_count()):
+		var source_material := mesh_instance.mesh.surface_get_material(surface_index) as BaseMaterial3D
+		if source_material == null:
+			push_error("The STALKER hero preview surface %d requires a BaseMaterial3D material." % surface_index)
+			return
+
+		var surface_material := source_material.duplicate() as BaseMaterial3D
+		if surface_material == null:
+			push_error("Unable to duplicate the STALKER hero preview material for surface %d." % surface_index)
+			return
+		surface_material.cull_mode = BaseMaterial3D.CULL_BACK
+		mesh_instance.set_surface_override_material(surface_index, surface_material)
 
 
 ## Creates preview copies of the player's weapon models and binds them to the live player transform.
@@ -214,6 +242,21 @@ func _sync_weapon_pose() -> void:
 		preview_weapon.visible = source_weapon.visible
 
 
+## Sets the world heading represented by the top of the compass dial.
+func set_heading(heading_radians: float) -> void:
+	if not is_finite(heading_radians):
+		push_error("The player compass heading must be finite.")
+		return
+
+	_heading_radians = fposmod(heading_radians, TAU)
+	queue_redraw()
+
+
+## Returns the player's compass heading in degrees from north, increasing clockwise.
+func get_heading_degrees() -> float:
+	return rad_to_deg(_heading_radians)
+
+
 ## Sets the condition color displayed around the live player pose.
 func set_condition(condition: int) -> void:
 	if condition < Condition.NORMAL or condition > Condition.DEAD:
@@ -234,12 +277,13 @@ func trigger_hit(origin: Vector2 = Vector2(0.5, 0.5)) -> void:
 
 ## Fades the damage overlay and updates its normalized position as the HUD changes size.
 func _process(delta: float) -> void:
+	sync_pose()
 	if _hit_flash_strength > 0.0:
 		_hit_flash_strength = move_toward(_hit_flash_strength, 0.0, delta * 2.8)
 		_update_hit_flash_overlay()
 
 
-## Draws the condition ring around the transparent player preview.
+## Draws the rotating compass ring around the transparent live player preview.
 func _draw() -> void:
 	var center := size * 0.5
 	var radius := minf(size.x, size.y) * 0.43
@@ -249,10 +293,33 @@ func _draw() -> void:
 	var inner_ring_color := condition_color
 	inner_ring_color.a = 0.24
 
-	draw_circle(center, radius, Color(0.018, 0.025, 0.023, 0.92))
-	draw_arc(center, radius + 5.0, 0.0, TAU, 96, outer_glow_color, 7.0, true)
-	draw_arc(center, radius, 0.0, TAU, 96, condition_color, 3.0, true)
-	draw_arc(center, radius - 6.0, 0.0, TAU, 96, inner_ring_color, 1.0, true)
+	draw_arc(center, radius - 8.0, 0.0, TAU, 96, Color(0.018, 0.025, 0.023, 0.94), 17.0, true)
+	draw_arc(center, radius + 1.5, 0.0, TAU, 96, outer_glow_color, 7.0, true)
+	draw_arc(center, radius, 0.0, TAU, 96, condition_color, 2.5, true)
+	draw_arc(center, radius - 16.5, 0.0, TAU, 96, inner_ring_color, 1.0, true)
+
+	var font := ThemeDB.fallback_font
+	for direction_index in range(COMPASS_DIRECTIONS.size()):
+		var bearing := float(direction_index) * PI / 4.0
+		var screen_angle := bearing - _heading_radians - PI * 0.5
+		var direction := Vector2(cos(screen_angle), sin(screen_angle))
+		var is_cardinal := direction_index % 2 == 0
+		var tick_start := radius - (16.0 if is_cardinal else 12.0)
+		var tick_end := radius - 4.0
+		var tick_color := condition_color if direction_index == 0 else Color(0.78, 0.80, 0.71, 0.78)
+		draw_line(center + direction * tick_start, center + direction * tick_end, tick_color, 1.4 if is_cardinal else 0.9, true)
+
+		var label_position := center + direction * (radius - 10.0)
+		var label_color := condition_color if direction_index == 0 else Color(0.88, 0.89, 0.83, 0.96)
+		draw_string(
+			font,
+			label_position + Vector2(-7.0, 3.0),
+			COMPASS_DIRECTIONS[direction_index],
+			HORIZONTAL_ALIGNMENT_CENTER,
+			14.0,
+			9 if is_cardinal else 7,
+			label_color
+		)
 
 
 ## Returns the ring color associated with the active character condition.

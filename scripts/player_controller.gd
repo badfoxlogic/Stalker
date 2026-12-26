@@ -49,9 +49,9 @@ const WEAPON_HIP_POSITION := Vector3(0.16, -0.40, -0.18)
 const AIM_WEAPON_POSITION := Vector3(-0.02, -0.36, -0.36)
 const PITCH_LIMIT := deg_to_rad(85.0)
 const THIRD_PERSON_DEFAULT_DISTANCE := 4.0
-const THIRD_PERSON_MIN_DISTANCE := 1.5
+const THIRD_PERSON_MIN_DISTANCE := 0.65
 const THIRD_PERSON_MAX_DISTANCE := 8.0
-const THIRD_PERSON_ZOOM_STEP := 0.5
+const THIRD_PERSON_ZOOM_STEP := 0.25
 const THIRD_PERSON_PIVOT_HEIGHT := 1.35
 const WEAPON_AK74M := 0
 const WEAPON_AK12 := 1
@@ -125,6 +125,8 @@ var _camera: Camera3D
 var _third_person_spring_arm: SpringArm3D
 var _camera_mode := CameraMode.FIRST_PERSON
 var _third_person_camera_distance := THIRD_PERSON_DEFAULT_DISTANCE
+var _third_person_orbit_yaw := 0.0
+var _third_person_orbit_pitch := deg_to_rad(-8.0)
 var _head_camera_attachment: BoneAttachment3D
 var _city_panorama_preview := false
 var _weapon_attachment: Node3D
@@ -230,7 +232,7 @@ func _ready() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 
-## Creates the survival meters and the live side-view 3D player preview in the screen corners.
+## Creates the survival meters and the player-centred compass in the screen corners.
 func _build_status_hud() -> void:
 	_status_hud = CanvasLayer.new()
 	_status_hud.name = "StatusHUD"
@@ -298,6 +300,7 @@ func _build_status_hud() -> void:
 	_status_hud.add_child(_status_emblem)
 	_status_emblem.call("set_source_skeleton", _body_skeleton)
 	_status_emblem.call("set_weapon_sources", _player_body, _weapon_models)
+	_status_emblem.call("set_heading", -rotation.y)
 	_status_emblem.call("set_condition", _character_condition)
 	_refresh_survival_status()
 
@@ -521,6 +524,7 @@ func _build_player_model() -> void:
 				return
 
 	_body_mesh.layers = 2
+	_apply_character_surface_culling(_body_mesh)
 	_build_aim_hands_mesh()
 	_head_bone_index = _body_skeleton.find_bone("bip01_head")
 	_prepare_player_animations()
@@ -539,6 +543,25 @@ func _build_player_model() -> void:
 	_head_reference_ready = true
 
 
+## Applies back-face culling to every imported player surface so inward-facing polygons are not rendered.
+func _apply_character_surface_culling(mesh_instance: MeshInstance3D) -> void:
+	if mesh_instance == null or mesh_instance.mesh == null:
+		push_error("The STALKER hero requires a valid MeshInstance3D for surface culling.")
+		return
+
+	for surface_index in range(mesh_instance.mesh.get_surface_count()):
+		var source_material := mesh_instance.mesh.surface_get_material(surface_index) as BaseMaterial3D
+		if source_material == null:
+			push_error("The STALKER hero mesh surface %d requires a BaseMaterial3D material." % surface_index)
+			return
+
+		var surface_material := source_material.duplicate() as BaseMaterial3D
+		if surface_material == null:
+			push_error("Unable to duplicate the STALKER hero mesh surface material: %d." % surface_index)
+			return
+		surface_material.cull_mode = BaseMaterial3D.CULL_BACK
+		mesh_instance.set_surface_override_material(surface_index, surface_material)
+
 
 ## Binds the imported skin-weighted hand mesh to the player's first-person camera layer.
 func _build_aim_hands_mesh() -> void:
@@ -555,6 +578,7 @@ func _build_aim_hands_mesh() -> void:
 		return
 
 	_ads_hands_mesh.layers = 1
+	_apply_character_surface_culling(_ads_hands_mesh)
 	_ads_hands_mesh.visible = false
 	_build_player_shadow_proxy()
 
@@ -568,7 +592,7 @@ func _update_aim_visibility() -> void:
 	var is_first_person := _camera_mode == CameraMode.FIRST_PERSON
 	_camera.cull_mask = 1 if is_first_person and (_aim_requested or _city_panorama_preview) else 3
 	if _weapon_attachment != null:
-		_weapon_attachment.visible = is_first_person and not _city_panorama_preview
+		_weapon_attachment.visible = not _city_panorama_preview
 	if _ads_hands_mesh != null:
 		_ads_hands_mesh.visible = is_first_person and _aim_requested
 	if _player_shadow_proxy != null:
@@ -592,6 +616,7 @@ func _build_player_shadow_proxy() -> void:
 	_player_shadow_proxy.layers = 1
 	_player_shadow_proxy.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
 	_player_shadow_proxy.material_override = _body_mesh.material_override
+	_apply_character_surface_culling(_player_shadow_proxy)
 	_body_skeleton.add_child(_player_shadow_proxy)
 
 
@@ -1154,8 +1179,17 @@ func _process(delta: float) -> void:
 		Input.get_axis("player_look_up", "player_look_down")
 	)
 	if joypad_look.length_squared() > 0.0001:
-		rotate_y(-joypad_look.x * JOYPAD_LOOK_SPEED * delta)
-		_camera_pitch = clampf(_camera_pitch - joypad_look.y * JOYPAD_LOOK_SPEED * delta, -PITCH_LIMIT, PITCH_LIMIT)
+		if _camera_mode == CameraMode.FIRST_PERSON:
+			rotate_y(-joypad_look.x * JOYPAD_LOOK_SPEED * delta)
+			_camera_pitch = clampf(_camera_pitch - joypad_look.y * JOYPAD_LOOK_SPEED * delta, -PITCH_LIMIT, PITCH_LIMIT)
+		else:
+			_third_person_orbit_yaw = wrapf(_third_person_orbit_yaw + joypad_look.x * JOYPAD_LOOK_SPEED * delta, -TAU, TAU)
+			_third_person_orbit_pitch = clampf(
+				_third_person_orbit_pitch + joypad_look.y * JOYPAD_LOOK_SPEED * delta,
+				-deg_to_rad(80.0),
+				deg_to_rad(80.0)
+			)
+			_update_third_person_camera_pose()
 
 	_fire_cooldown = maxf(_fire_cooldown - delta, 0.0)
 	_update_weapon_reload(delta)
@@ -1187,6 +1221,7 @@ func _process(delta: float) -> void:
 	_update_weapon_pose()
 	if _status_emblem != null:
 		_status_emblem.call("sync_pose")
+		_status_emblem.call("set_heading", -rotation.y)
 
 ## Advances the selected fire mode and emits every scheduled automatic or burst shot.
 func _update_weapon_firing(delta: float) -> void:
@@ -1510,7 +1545,7 @@ func _solve_character_arm_ik(weapon_index: int, skeleton_to_weapon: Transform3D)
 	_solve_arm_to_palm("Left", left_target, LEFT_ARM_CHAIN)
 
 
-## Rotates a STALKER upper arm around its shoulder-to-wrist axis to orient the elbow outward.
+## Rotates the upper arm around the shoulder-to-wrist axis while preserving the wrist and hand orientation.
 func _orient_arm_elbow(side: String) -> void:
 	if side != "Right" and side != "Left":
 		push_error("Unsupported arm side: %s" % side)
@@ -1550,8 +1585,13 @@ func _orient_arm_elbow(side: String) -> void:
 	_body_skeleton.set_bone_global_pose(upper_arm_index, upper_pose)
 	_body_skeleton.force_update_all_bone_transforms()
 
+	var updated_hand_pose := _body_skeleton.get_bone_global_pose(hand_index)
+	updated_hand_pose.basis = hand_pose.basis
+	_body_skeleton.set_bone_global_pose(hand_index, updated_hand_pose)
+	_body_skeleton.force_update_all_bone_transforms()
 
-## Orients the elbow before solving the BIP01 arm chain to the weapon grip position.
+
+## Solves the BIP01 arm chain to the weapon grip and restores its outward elbow pole.
 func _solve_arm_to_palm(side: String, target_palm: Vector3, arm_chain: Array) -> void:
 	if side != "Right" and side != "Left":
 		push_error("Unsupported arm side: %s" % side)
@@ -1570,6 +1610,7 @@ func _solve_arm_to_palm(side: String, target_palm: Vector3, arm_chain: Array) ->
 		var palm_offset := _get_hand_palm_center(side) - hand_pose.origin
 		var wrist_target := target_palm - palm_offset
 		_solve_skeleton_chain(_body_skeleton, arm_chain, wrist_target, ARM_CCD_ITERATIONS)
+	_orient_arm_elbow(side)
 
 
 ## Resolves the weapon's right and left grip anchors against the actual imported rifle surfaces.
@@ -1903,9 +1944,9 @@ func _set_camera_mode(mode: int) -> void:
 		_camera.position = Vector3(0.0, 0.0, _third_person_camera_distance)
 
 	if mode == CameraMode.THIRD_PERSON_BACK:
-		_third_person_spring_arm.rotation.y = 0.0
+		_third_person_orbit_yaw = 0.0
 	elif mode == CameraMode.THIRD_PERSON_FRONT:
-		_third_person_spring_arm.rotation.y = PI
+		_third_person_orbit_yaw = PI
 
 	if mode == CameraMode.FIRST_PERSON:
 		_update_look_skeleton()
@@ -1914,18 +1955,15 @@ func _set_camera_mode(mode: int) -> void:
 	_update_aim_visibility()
 
 
-## Points the third-person camera from its spring arm toward the player in the selected orbit direction.
+## Applies the spherical yaw and pitch orbit to the third-person camera around the player.
 func _update_third_person_camera_pose() -> void:
 	if _camera == null or _third_person_spring_arm == null:
 		return
-	if _camera_mode == CameraMode.THIRD_PERSON_BACK:
-		_third_person_spring_arm.rotation.y = 0.0
-	elif _camera_mode == CameraMode.THIRD_PERSON_FRONT:
-		_third_person_spring_arm.rotation.y = PI
-	else:
+	if _camera_mode != CameraMode.THIRD_PERSON_BACK and _camera_mode != CameraMode.THIRD_PERSON_FRONT:
 		push_error("The third-person camera pose requires a third-person camera mode.")
 		return
-	_camera.rotation = Vector3(_camera_pitch + _recoil_pitch, 0.0, 0.0)
+	_third_person_spring_arm.rotation = Vector3(_third_person_orbit_pitch, _third_person_orbit_yaw, 0.0)
+	_camera.rotation = Vector3.ZERO
 
 
 ## Adjusts the saved third-person camera distance while keeping it inside the supported zoom range.
@@ -1944,10 +1982,20 @@ func _adjust_third_person_camera_distance(distance_delta: float) -> void:
 	_camera.position.z = _third_person_camera_distance
 
 
-## Applies mouse delta to the player yaw and the skeletal head pitch.
+## Applies mouse delta to the player in first person and the spherical camera orbit in third person.
 func _apply_mouse_look(relative: Vector2) -> void:
-	rotate_y(-relative.x * MOUSE_SENSITIVITY)
-	_camera_pitch = clampf(_camera_pitch - relative.y * MOUSE_SENSITIVITY, -PITCH_LIMIT, PITCH_LIMIT)
+	if _camera_mode == CameraMode.FIRST_PERSON:
+		rotate_y(-relative.x * MOUSE_SENSITIVITY)
+		_camera_pitch = clampf(_camera_pitch - relative.y * MOUSE_SENSITIVITY, -PITCH_LIMIT, PITCH_LIMIT)
+		return
+
+	_third_person_orbit_yaw = wrapf(_third_person_orbit_yaw + relative.x * MOUSE_SENSITIVITY, -TAU, TAU)
+	_third_person_orbit_pitch = clampf(
+		_third_person_orbit_pitch + relative.y * MOUSE_SENSITIVITY,
+		-deg_to_rad(80.0),
+		deg_to_rad(80.0)
+	)
+	_update_third_person_camera_pose()
 
 
 ## Reads mouse, keyboard, and gamepad actions for camera movement, toggled aiming, weapons, jumping, pause, and cursor capture.
